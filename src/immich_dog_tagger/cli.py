@@ -47,6 +47,7 @@ def run_operation_job(
     *,
     options: dict | None = None,
     account_id: int | None = None,
+    full_scan: bool = False,
 ) -> dict:
     operation_options = {}
 
@@ -64,7 +65,11 @@ def run_operation_job(
         repository=runner.repository,
     )
 
-    job = service.create_job(operation=operation, account_id=account_id)
+    job = service.create_job(
+        operation=operation,
+        account_id=account_id,
+        full_scan=full_scan,
+    )
 
     try:
         result = runner.run_job(job.id)
@@ -277,6 +282,7 @@ def scan_command(args) -> None:
                     config,
                     PipelineOperation.SCAN,
                     account_id=account_id,
+                    full_scan=args.full,
                 )
             except SystemExit:
                 any_failed = True
@@ -940,6 +946,7 @@ def pipeline_command(args) -> None:
                         ),
                     },
                     account_id=account_id,
+                    full_scan=args.full,
                 )
             except SystemExit:
                 any_failed = True
@@ -979,6 +986,12 @@ def main(argv: list[str] | None = None) -> None:
     scan_parser.add_argument(
         "--account",
         help="Only scan this configured account (default: every configured account)",
+    )
+
+    scan_parser.add_argument(
+        "--full",
+        action="store_true",
+        help="List every Immich asset and reconcile deletions (default: incremental)",
     )
 
     subparsers.add_parser(
@@ -1234,6 +1247,12 @@ def main(argv: list[str] | None = None) -> None:
     pipeline_parser.add_argument(
         "--account",
         help="Only run this configured account (default: every configured account)",
+    )
+
+    pipeline_parser.add_argument(
+        "--full",
+        action="store_true",
+        help="List every Immich asset and reconcile deletions (default: incremental)",
     )
 
     subparsers.add_parser(

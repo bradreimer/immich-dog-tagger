@@ -94,6 +94,18 @@ describe("JobQueuePage", () => {
     ).toBeInTheDocument();
   });
 
+  it("labels a full-sync run", async () => {
+    vi.mocked(api.getJobs).mockResolvedValue([
+      buildJob({ id: 3, operation: "full_pipeline", full_scan: true }),
+      buildJob({ id: 4, operation: "full_pipeline" }),
+    ]);
+
+    render(<JobQueuePage />);
+
+    expect(await screen.findByText("#3 Full Pipeline · full sync")).toBeInTheDocument();
+    expect(screen.getByText("#4 Full Pipeline")).toBeInTheDocument();
+  });
+
   it("places Clear list in the page header, left of Refresh", async () => {
     vi.mocked(api.getJobs).mockResolvedValue([buildJob()]);
 

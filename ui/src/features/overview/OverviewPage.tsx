@@ -15,6 +15,7 @@ import {
   IconClipboardList,
   IconCloudUpload,
   IconListDetails,
+  IconPhotoScan,
   IconRefresh,
   IconRefreshDot,
   IconRocket,
@@ -58,15 +59,29 @@ export function OverviewPage() {
     description: string;
     icon: typeof IconRocket;
     ariaLabel: string;
+    // A second, less common way to run the same operation (issue #440's
+    // full sync), shown under the description.
+    secondary?: {
+      label: string;
+      ariaLabel: string;
+      icon: typeof IconRocket;
+      fullScan: boolean;
+    };
   }> = [
     {
       operation: "full_pipeline",
       headline: "Process new photos",
       actionLabel: "Run",
       description:
-        "Use this after new Immich photos arrive to make Dog Tagger scan, detect, crop, embed, and classify them in one pass.",
+        "Picks up photos added or changed in Immich since the last run, then detects, crops, embeds, and classifies them. Use Full sync to recheck every photo and clear out ones deleted in Immich.",
       icon: IconRocket,
-      ariaLabel: "Run the full pipeline",
+      ariaLabel: "Process photos added or changed since the last run",
+      secondary: {
+        label: "Full sync",
+        ariaLabel: "Process every photo with a full sync",
+        icon: IconPhotoScan,
+        fullScan: true,
+      },
     },
     {
       operation: "reclassify",
@@ -128,14 +143,15 @@ export function OverviewPage() {
   }, [load]);
 
   const launchOperation = useCallback(
-    async (operation: JobOperation) => {
+    async (operation: JobOperation, options: { fullScan?: boolean } = {}) => {
       setActionError(null);
       setActionMessage(null);
       setLaunching(operation);
 
       try {
-        const job = await createJob(operation);
-        setActionMessage(`Queued job #${job.id} (${formatOperation(job.operation)}).`);
+        const job = await createJob(operation, options);
+        const mode = job.full_scan ? ", full sync" : "";
+        setActionMessage(`Queued job #${job.id} (${formatOperation(job.operation)}${mode}).`);
         await load();
       } catch (err) {
         setActionError(err instanceof Error ? err.message : "Failed to start operation");
@@ -412,6 +428,23 @@ export function OverviewPage() {
                 </div>
 
                 <p className="mt-3 text-sm text-muted-foreground">{item.description}</p>
+
+                {item.secondary && (
+                  <Button
+                    aria-label={item.secondary.ariaLabel}
+                    title={item.secondary.ariaLabel}
+                    variant="outline"
+                    size="sm"
+                    className="mt-3"
+                    disabled={launching !== null}
+                    onClick={() =>
+                      launchOperation(item.operation, { fullScan: item.secondary?.fullScan })
+                    }
+                  >
+                    <item.secondary.icon className="h-4 w-4" aria-hidden="true" />
+                    {item.secondary.label}
+                  </Button>
+                )}
               </div>
             ))}
           </div>

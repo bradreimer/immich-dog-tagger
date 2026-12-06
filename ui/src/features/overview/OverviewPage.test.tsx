@@ -96,6 +96,38 @@ describe("OverviewPage", () => {
     expect(
       screen.getByRole("button", { name: "Reclassify existing photos with reviewed examples" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Run the full pipeline" })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "Process photos added or changed since the last run" }),
+    ).toBeInTheDocument();
+  });
+
+  it("runs Process new photos incrementally by default", async () => {
+    vi.mocked(api.createJob).mockResolvedValue(buildJob({ id: 7, operation: "full_pipeline" }));
+    render(<OverviewPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "Process photos added or changed since the last run",
+      }),
+    );
+
+    await waitFor(() => expect(api.createJob).toHaveBeenCalledWith("full_pipeline", {}));
+    expect(await screen.findByText("Queued job #7 (Full Pipeline).")).toBeInTheDocument();
+  });
+
+  it("offers a full sync for Process new photos", async () => {
+    vi.mocked(api.createJob).mockResolvedValue(
+      buildJob({ id: 8, operation: "full_pipeline", full_scan: true }),
+    );
+    render(<OverviewPage />);
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Process every photo with a full sync" }),
+    );
+
+    await waitFor(() =>
+      expect(api.createJob).toHaveBeenCalledWith("full_pipeline", { fullScan: true }),
+    );
+    expect(await screen.findByText("Queued job #8 (Full Pipeline, full sync).")).toBeInTheDocument();
   });
 });

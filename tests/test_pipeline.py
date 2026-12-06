@@ -28,10 +28,12 @@ class FakeScanner:
         limit=None,
         force=False,
         should_cancel=None,
+        incremental=False,
     ):
         self.called = True
         self.limit = limit
         self.force = force
+        self.incremental = incremental
         return self._scanned
 
 
@@ -162,7 +164,7 @@ def test_pipeline_runs_steps_in_order():
     calls = []
 
     class OrderedScanner:
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             calls.append("scan")
             return 1
 
@@ -296,7 +298,7 @@ def test_pipeline_passes_force_to_steps():
     received = {}
 
     class ForcedScanner:
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             received["scan"] = force
             return 0
 
@@ -574,7 +576,7 @@ def test_pipeline_passes_should_cancel_through_to_every_stage():
             return FakeClassificationSummary(classified=0)
 
     class RecordingScanner:
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             received["scan"] = should_cancel
             return 0
 

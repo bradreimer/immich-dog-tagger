@@ -1,6 +1,6 @@
 import logging
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from sqlalchemy import delete, select
@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from .enums import AssetStatus
 from .immich import ImmichAsset, ImmichClient
-from .models import Asset, CropIdentityRejection, EmbeddingExample
+from .models import Asset, CropIdentityRejection, EmbeddingExample, ScanWatermark
 
 logger = logging.getLogger(__name__)
 
@@ -17,6 +17,12 @@ logger = logging.getLogger(__name__)
 # processed assets to redo -- the next scan retries only the uncommitted
 # remainder (issue #99).
 BATCH_SIZE = 1000
+
+# An incremental scan asks Immich for assets updated after the watermark
+# minus this overlap, absorbing clock skew between this host and Immich.
+# Re-seeing an already-known asset is idempotent, so a generous overlap is
+# cheap (issue #440).
+INCREMENTAL_OVERLAP = timedelta(minutes=10)
 
 
 def mark_asset_removed(
@@ -96,21 +102,46 @@ class Scanner:
         # account (e.g. Immich partner sharing) -- an explicitly out-of-scope
         # case (docs/specs/multi-immich-account-sync.md's Non-goals).
         self.account_id = account_id
+        # Whether the most recent scan() listed every asset -- False when
+        # it ran incrementally from a watermark (issue #440).
+        self.last_scan_was_full = True
 
     def scan(
         self,
         limit: int | None = None,
         force: bool = False,
         should_cancel: Callable[[], bool] | None = None,
+        incremental: bool = False,
     ) -> int:
         """
         Discover new Immich assets.
 
+        With `incremental`, list only assets Immich updated since this
+        account's last successful scan (issue #440); falls back to a full
+        listing when there's no watermark yet. Only a full listing
+        reconciles assets deleted in Immich.
+
         Returns number of new assets.
         """
 
-        immich_assets = self.client.list_assets()
-        is_full_scan = limit is None
+        # Taken before listing, so anything Immich changes while this scan
+        # runs is still "after the watermark" for the next one.
+        scan_started_at = datetime.now(UTC).replace(tzinfo=None)
+
+        watermark = self._watermark() if incremental and limit is None else None
+
+        if watermark is not None:
+            updated_after = watermark.scan_started_at - INCREMENTAL_OVERLAP
+            logger.info("Incremental scan: assets updated after %s UTC", updated_after)
+            immich_assets = self.client.list_assets(updated_after=updated_after)
+        else:
+            if incremental and limit is None:
+                logger.info("No scan watermark yet; running a full scan")
+
+            immich_assets = self.client.list_assets()
+
+        self.last_scan_was_full = watermark is None
+        is_full_scan = limit is None and watermark is None
 
         if limit is not None:
             immich_assets = immich_assets[:limit]
@@ -160,7 +191,31 @@ class Scanner:
                 should_cancel,
             )
 
+        # A cancelled or limited scan didn't see everything it was asked
+        # to, so it mustn't move the watermark past what it skipped.
+        if limit is None and not (should_cancel and should_cancel()):
+            self._save_watermark(scan_started_at)
+
         return new_count
+
+    def _watermark(self) -> ScanWatermark | None:
+        return self.session.scalar(
+            select(ScanWatermark).where(
+                ScanWatermark.account_id.is_(None)
+                if self.account_id is None
+                else ScanWatermark.account_id == self.account_id
+            )
+        )
+
+    def _save_watermark(self, scan_started_at: datetime) -> None:
+        watermark = self._watermark()
+
+        if watermark is None:
+            watermark = ScanWatermark(account_id=self.account_id)
+            self.session.add(watermark)
+
+        watermark.scan_started_at = scan_started_at
+        self.session.commit()
 
     def _reconcile_removed(
         self,

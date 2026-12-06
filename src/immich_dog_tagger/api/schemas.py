@@ -476,6 +476,9 @@ class JobCreateRequest(BaseModel):
     # resolves to the default account at run time, matching a schedule with
     # no account_id set.
     account_id: int | None = None
+    # scan/full_pipeline only (issue #440): list every Immich asset and
+    # reconcile deletions instead of scanning incrementally.
+    full_scan: bool = False
 
 
 class ClassificationPassResponse(BaseModel):
@@ -720,6 +723,8 @@ class JobResponse(BaseModel):
     account: str | None
     # The one photo a per-photo job acts on (issue #390's look_harder).
     target_immich_asset_id: str | None = None
+    # Issue #440: True when a scan/full_pipeline job ran a full scan.
+    full_scan: bool = False
 
     @classmethod
     def from_job(cls, job):
@@ -738,6 +743,7 @@ class JobResponse(BaseModel):
             account_id=job.account_id,
             account=job.account.name if job.account else None,
             target_immich_asset_id=job.target_immich_asset_id,
+            full_scan=job.full_scan,
         )
 
 

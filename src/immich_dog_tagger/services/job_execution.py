@@ -228,6 +228,7 @@ def _scan_handler(
                 limit=options.get("limit"),
                 force=options.get("force", False),
                 should_cancel=progress.is_cancel_requested,
+                incremental=not progress.job.full_scan,
             )
 
             if len(accounts) > 1:
@@ -774,6 +775,7 @@ def _full_pipeline_handler(
                 force=options.get("force", False),
                 should_cancel=progress.is_cancel_requested,
                 account_id=account.id,
+                incremental=not progress.job.full_scan,
             )
 
         summaries, failed = _run_for_each_account(

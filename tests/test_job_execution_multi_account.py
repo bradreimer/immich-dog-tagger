@@ -14,7 +14,7 @@ MODULE = "immich_dog_tagger.services.job_execution"
 class RecordingProgress:
     def __init__(self, account_id=None):
         self.messages: list[str] = []
-        self.job = SimpleNamespace(account_id=account_id)
+        self.job = SimpleNamespace(account_id=account_id, full_scan=False)
 
     def set(self, current=None, total=None, message=None):
         if message is not None:
@@ -59,7 +59,7 @@ def _install_fakes(monkeypatch, fail_for: int | None = None):
         def __init__(self, client, session, cache_dir=None, account_id=None):
             self.account_id = account_id
 
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             if fail_for is not None and self.account_id == fail_for:
                 raise RuntimeError("bad api key")
 

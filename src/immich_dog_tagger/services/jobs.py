@@ -30,6 +30,15 @@ CANCELABLE_WHILE_RUNNING = frozenset(
     }
 )
 
+# Operations that scan Immich, and so can run either incrementally (the
+# default) or as a full scan that also reconciles deletions (issue #440).
+FULL_SCAN_OPERATIONS = frozenset(
+    {
+        PipelineOperation.SCAN,
+        PipelineOperation.FULL_PIPELINE,
+    }
+)
+
 
 class PipelineJobRepository:
     def __init__(
@@ -46,13 +55,18 @@ class PipelineJobRepository:
         progress_message: str | None = None,
         account_id: int | None = None,
         target_immich_asset_id: str | None = None,
+        full_scan: bool = False,
     ) -> PipelineJob:
+        if full_scan and operation not in FULL_SCAN_OPERATIONS:
+            raise ValueError(f"A full scan doesn't apply to {operation.value}")
+
         job = PipelineJob(
             operation=operation,
             progress_total=progress_total,
             progress_message=progress_message,
             account_id=account_id,
             target_immich_asset_id=target_immich_asset_id,
+            full_scan=full_scan,
         )
 
         self.session.add(job)
@@ -154,6 +168,7 @@ class PipelineJobService:
         progress_message: str | None = None,
         account_id: int | None = None,
         target_immich_asset_id: str | None = None,
+        full_scan: bool = False,
     ) -> PipelineJob:
         job = self.repository.create(
             operation=operation,
@@ -161,6 +176,7 @@ class PipelineJobService:
             progress_message=progress_message,
             account_id=account_id,
             target_immich_asset_id=target_immich_asset_id,
+            full_scan=full_scan,
         )
         self.session.commit()
         self.session.refresh(job)

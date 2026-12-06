@@ -4,8 +4,8 @@ from sqlalchemy.orm import Session
 
 from immich_dog_tagger.enums import AssetStatus
 from immich_dog_tagger.immich import ImmichAsset, ImmichPerson
-from immich_dog_tagger.models import Asset, ImmichAccount
-from immich_dog_tagger.scanner import BATCH_SIZE, Scanner
+from immich_dog_tagger.models import Asset, ImmichAccount, ScanWatermark
+from immich_dog_tagger.scanner import BATCH_SIZE, INCREMENTAL_OVERLAP, Scanner
 
 
 class FakeImmich:
@@ -318,8 +318,9 @@ def test_scan_commits_in_batches_of_1000(engine):
         assert count == total
         # One commit at the BATCH_SIZE boundary, one final commit for the
         # remaining 500 -- proves the loop doesn't hold everything for a
-        # single commit at the end.
-        assert len(commit_calls) == 2
+        # single commit at the end -- plus one for the scan watermark
+        # (issue #440).
+        assert len(commit_calls) == 3
         assert session.query(Asset).count() == total
 
 
@@ -630,3 +631,119 @@ def test_scanner_full_scan_does_not_reconcile_other_accounts_assets(engine):
 
         bob_asset = session.query(Asset).filter_by(immich_asset_id="bob-asset").one()
         assert bob_asset.status is AssetStatus.PENDING
+
+
+class RecordingImmich:
+    """Records each list_assets call's `updated_after` (issue #440)."""
+
+    def __init__(self, assets):
+        self.assets = assets
+        self.calls = []
+
+    def list_assets(self, updated_after=None):
+        self.calls.append(updated_after)
+        return list(self.assets)
+
+
+def _asset(asset_id):
+    return ImmichAsset(id=asset_id, filename=f"{asset_id}.jpg", checksum=asset_id)
+
+
+def test_incremental_scan_without_watermark_runs_full_and_saves_one(engine):
+    client = RecordingImmich([_asset("a")])
+
+    with Session(engine) as session:
+        scanner = Scanner(client, session)
+
+        assert scanner.scan(incremental=True) == 1
+        assert client.calls == [None]
+        assert scanner.last_scan_was_full is True
+        assert session.scalar(select(ScanWatermark)) is not None
+
+
+def test_incremental_scan_lists_only_assets_updated_since_watermark(engine):
+    client = RecordingImmich([_asset("a")])
+
+    with Session(engine) as session:
+        scanner = Scanner(client, session)
+        scanner.scan()
+
+        first_watermark = session.scalar(select(ScanWatermark)).scan_started_at
+
+        scanner.scan(incremental=True)
+
+        assert client.calls[1] == first_watermark - INCREMENTAL_OVERLAP
+        assert scanner.last_scan_was_full is False
+        assert session.scalar(select(ScanWatermark)).scan_started_at >= first_watermark
+
+
+def test_incremental_scan_never_marks_assets_removed(engine):
+    client = RecordingImmich([_asset("a"), _asset("b")])
+
+    with Session(engine) as session:
+        scanner = Scanner(client, session)
+        scanner.scan()
+
+        # Only "a" changed since the last scan -- "b" is unchanged, not deleted.
+        client.assets = [_asset("a")]
+        scanner.scan(incremental=True)
+
+        statuses = {
+            asset.immich_asset_id: asset.status
+            for asset in session.scalars(select(Asset))
+        }
+        assert statuses["b"] is not AssetStatus.REMOVED
+
+
+def test_full_scan_still_reconciles_removed_assets(engine):
+    client = RecordingImmich([_asset("a"), _asset("b")])
+
+    with Session(engine) as session:
+        scanner = Scanner(client, session)
+        scanner.scan()
+
+        client.assets = [_asset("a")]
+        scanner.scan(incremental=False)
+
+        removed = session.scalar(select(Asset).where(Asset.immich_asset_id == "b"))
+        assert removed.status is AssetStatus.REMOVED
+
+
+def test_limited_scan_does_not_save_watermark(engine):
+    with Session(engine) as session:
+        Scanner(RecordingImmich([_asset("a")]), session).scan(limit=1)
+
+        assert session.scalar(select(ScanWatermark)) is None
+
+
+def test_cancelled_scan_does_not_advance_watermark(engine):
+    client = RecordingImmich([_asset("a")])
+
+    with Session(engine) as session:
+        scanner = Scanner(client, session)
+        scanner.scan()
+        before = session.scalar(select(ScanWatermark)).scan_started_at
+
+        scanner.scan(incremental=True, should_cancel=lambda: True)
+
+        assert session.scalar(select(ScanWatermark)).scan_started_at == before
+
+
+def test_watermarks_are_kept_per_account(engine):
+    with Session(engine) as session:
+        alice = ImmichAccount(name="alice")
+        bob = ImmichAccount(name="bob")
+        session.add_all([alice, bob])
+        session.commit()
+
+        Scanner(RecordingImmich([_asset("a")]), session, account_id=alice.id).scan()
+
+        bob_client = RecordingImmich([_asset("b")])
+        Scanner(bob_client, session, account_id=bob.id).scan(incremental=True)
+
+        # Alice's watermark doesn't make Bob's first scan incremental.
+        assert bob_client.calls == [None]
+        assert {w.account_id for w in session.scalars(select(ScanWatermark))} == {
+            alice.id,
+            bob.id,
+        }

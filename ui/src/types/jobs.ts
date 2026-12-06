@@ -31,4 +31,6 @@ export interface PipelineJob {
   completed_at: string | null;
   /** The one photo a per-photo job acts on (issue #390's look_harder). */
   target_immich_asset_id?: string | null;
+  /** True when a scan/full_pipeline job listed every Immich asset (issue #440). */
+  full_scan?: boolean;
 }
