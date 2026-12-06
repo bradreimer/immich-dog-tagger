@@ -17,7 +17,7 @@ class RecordingProgress:
         # resolve which Immich account a job runs against. None means
         # "resolve to the default account" -- these tests don't exercise
         # multi-account behavior, so this fake job is never anything else.
-        self.job = SimpleNamespace(account_id=None)
+        self.job = SimpleNamespace(account_id=None, full_scan=False)
 
     def message(self, value):
         self.messages.append(value)
@@ -36,7 +36,7 @@ class FakeScanner:
     def __init__(self, client, session, cache_dir=None, account_id=None):
         pass
 
-    def scan(self, limit=None, force=False, should_cancel=None):
+    def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
         return BATCH_SIZE + 500
 
 
@@ -185,7 +185,7 @@ def _record_scanned_accounts(monkeypatch, fail_for: str | None = None) -> list[i
         def __init__(self, client, session, cache_dir=None, account_id=None):
             self.account_id = account_id
 
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             if self.account_id == fail_for:
                 raise RuntimeError("bad api key")
 
@@ -248,7 +248,7 @@ def test_full_pipeline_handler_explicit_account_runs_only_that_account(
         service.sync_from_config(config)
         bob = service.get_by_name("bob")
         progress = RecordingProgress()
-        progress.job = SimpleNamespace(account_id=bob.id)
+        progress.job = SimpleNamespace(account_id=bob.id, full_scan=False)
 
         _full_pipeline_handler(session, config, {})(progress)
 
@@ -284,7 +284,7 @@ def test_full_pipeline_handler_fails_when_every_account_fails(
     _patch_pipeline_dependencies(monkeypatch)
 
     class BrokenScanner(FakeScanner):
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             raise RuntimeError("bad api key")
 
     monkeypatch.setattr(

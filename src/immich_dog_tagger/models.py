@@ -76,6 +76,32 @@ class ImmichAccount(Base):
     )
 
 
+class ScanWatermark(Base):
+    """
+    When the last successful, unlimited scan of an account started (issue
+    #440). An incremental scan asks Immich only for assets updated after
+    this time (minus a small overlap). Stored as naive UTC like every other
+    system timestamp. `account_id` is NULL only for the unscoped default
+    account (see services.accounts.resolve_account's fallback); the scanner
+    looks that row up with `IS NULL` since SQLite's UNIQUE allows many NULLs.
+    """
+
+    __tablename__ = "scan_watermarks"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+
+    account_id: Mapped[int | None] = mapped_column(
+        ForeignKey("immich_accounts.id"),
+        nullable=True,
+        unique=True,
+    )
+
+    scan_started_at: Mapped[datetime] = mapped_column(
+        DateTime,
+        nullable=False,
+    )
+
+
 class Identity(Base):
     __tablename__ = "identities"
     __table_args__ = (
@@ -1053,6 +1079,17 @@ class PipelineJob(Base):
     target_immich_asset_id: Mapped[str | None] = mapped_column(
         String(255),
         nullable=True,
+    )
+
+    # Issue #440: a scan/full_pipeline job lists every Immich asset (and
+    # reconciles deletions) only when this is set; otherwise its scan is
+    # incremental from the account's ScanWatermark. False for every other
+    # operation and for jobs created before this column existed.
+    full_scan: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False,
+        server_default="0",
+        nullable=False,
     )
 
     created_at: Mapped[datetime] = mapped_column(

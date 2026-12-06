@@ -433,6 +433,7 @@ export async function runScheduleNow(scheduleId: number): Promise<PipelineJob> {
 
 export async function createJob(
   operation: JobOperation,
+  options: { fullScan?: boolean } = {},
 ): Promise<PipelineJob> {
   const response = await fetch("/api/jobs", {
     method: "POST",
@@ -442,6 +443,8 @@ export async function createJob(
     body: JSON.stringify({
       operation,
       start: true,
+      // Issue #440: scan/full_pipeline are incremental unless this is set.
+      ...(options.fullScan ? { full_scan: true } : {}),
     }),
   });
 

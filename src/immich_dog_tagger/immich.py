@@ -3,7 +3,7 @@ Immich API client.
 """
 
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from pathlib import Path
 
 import httpx
@@ -181,6 +181,13 @@ def parse_immich_datetime(value: str | None) -> datetime | None:
     return datetime.fromisoformat(value)
 
 
+def _iso_utc(value: datetime) -> str:
+    if value.tzinfo is None:
+        value = value.replace(tzinfo=UTC)
+
+    return value.astimezone(UTC).isoformat().replace("+00:00", "Z")
+
+
 def _parse_immich_asset(item: dict) -> ImmichAsset:
     """
     Build an ImmichAsset from one /api/search/metadata result item,
@@ -249,9 +256,14 @@ class ImmichClient:
 
     def list_assets(
         self,
+        updated_after: datetime | None = None,
     ) -> list[ImmichAsset]:
         """
         Retrieve all assets from Immich, following pagination until exhausted.
+
+        With `updated_after`, only assets whose Immich `updatedAt` is later
+        than that time -- an incremental scan (issue #440). A naive datetime
+        is read as UTC.
         """
 
         PAGE_SIZE = 1000
@@ -271,6 +283,9 @@ class ImmichClient:
                 "withExif": True,
                 "withPeople": True,
             }
+
+            if updated_after is not None:
+                body["updatedAfter"] = _iso_utc(updated_after)
 
             if page is not None:
                 body["page"] = page

@@ -46,6 +46,7 @@ class PipelineService:
         force: bool = False,
         should_cancel: Callable[[], bool] | None = None,
         account_id: int | None = None,
+        incremental: bool = False,
     ) -> PipelineSummary:
         def report(message: str) -> None:
             if progress:
@@ -56,12 +57,13 @@ class PipelineService:
                 on_batch_progress(current, total)
 
         # Scan Immich for new assets
-        report("Scanning Immich")
+        report("Scanning Immich (incremental)" if incremental else "Scanning Immich")
 
         scanned = self.scanner.scan(
             limit=limit,
             force=force,
             should_cancel=should_cancel,
+            incremental=incremental,
         )
 
         report(f"Scanned {scanned} assets")

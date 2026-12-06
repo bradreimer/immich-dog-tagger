@@ -14,7 +14,10 @@ reclassify loop. It assumes no machine-learning background.
    it creates the database on first use).
 3. Run the full pipeline once: `immich-dog-tagger pipeline`, or from Mission
    Control click **Process new photos**. This scans Immich, downloads new
-   assets, detects dogs, and classifies every detected crop.
+   assets, detects dogs, and classifies every detected crop. Later runs only
+   ask Immich for photos added or changed since the last successful scan. To
+   recheck every photo and clear out ones deleted in Immich, click **Full
+   sync** (or run `immich-dog-tagger pipeline --full`).
 4. With zero labeled examples, every crop will classify as **Unknown**. This is
    expected -- see [Confidence, needs-review, and unknown](#3-confidence-needs-review-and-unknown)
    below. Nothing in the system forces a label onto a crop it can't support.

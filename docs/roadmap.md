@@ -449,6 +449,13 @@ full-pipeline job
 rotation, crop or mirror edits made in Immich applied, so Repair on an edited photo re-detects it
 as edited ([docs/specs/immich-photo-edits.md](specs/immich-photo-edits.md)).
 
+## v1.57.0 - Incremental photo processing
+
+[#440](https://github.com/bradreimer/immich-dog-tagger/issues/440): **Process new photos** asks
+Immich only for photos added or changed since the last successful scan; **Full sync** still lists
+every photo and clears out ones deleted in Immich
+([docs/specs/incremental-photo-processing.md](specs/incremental-photo-processing.md)).
+
 ---
 
 ## Active Learning Improvements

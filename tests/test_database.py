@@ -860,3 +860,27 @@ def test_database_adds_asset_upright_detected_at_column(tmp_path: Path):
         assert migrated is not None
         assert migrated.immich_asset_id == "asset-1"
         assert migrated.upright_detected_at is None
+
+
+def test_database_adds_pipeline_job_full_scan_column(tmp_path: Path):
+    """Issue #440: existing jobs gain full_scan = false, nothing else changes."""
+    from immich_dog_tagger.database import create_database
+
+    create_database(tmp_path).dispose()
+
+    connection = sqlite3.connect(tmp_path / "state.db")
+    connection.execute(
+        "INSERT INTO pipeline_jobs (operation, status, progress_current, created_at) "
+        "VALUES ('SCAN', 'COMPLETED', 0, '2026-08-01 10:00:00')"
+    )
+    connection.execute("ALTER TABLE pipeline_jobs DROP COLUMN full_scan")
+    connection.commit()
+    connection.close()
+
+    engine = create_database(tmp_path)
+
+    with Session(engine) as session:
+        job = session.scalars(select(PipelineJob)).one()
+
+        assert job.full_scan is False
+        assert job.operation is PipelineOperation.SCAN

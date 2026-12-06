@@ -1,4 +1,5 @@
 import json
+from datetime import UTC, datetime
 
 import httpx
 import pytest
@@ -931,3 +932,21 @@ def test_get_tag_asset_ids_pages_through_search_results():
 
     assert client.get_tag_asset_ids("tag1") == {"a", "b"}
     assert pages == [1, 2]
+
+
+def test_list_assets_sends_updated_after_only_when_given():
+    """Issue #440: an incremental scan filters on Immich's updatedAt."""
+    requests = []
+
+    def handler(request):
+        requests.append(json.loads(request.content))
+        return httpx.Response(200, json={"assets": {"items": [], "nextPage": None}})
+
+    client = ImmichClient("http://immich.test", "secret")
+    client.client = httpx.Client(transport=httpx.MockTransport(handler))
+
+    client.list_assets()
+    client.list_assets(updated_after=datetime(2026, 12, 1, 8, 30, tzinfo=UTC))
+
+    assert "updatedAfter" not in requests[0]
+    assert requests[1]["updatedAfter"] == "2026-12-01T08:30:00Z"

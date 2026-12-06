@@ -80,6 +80,7 @@ def create_database(state_dir: Path):
     _ensure_detection_detector_column(engine)
     _ensure_pipeline_job_target_asset_column(engine)
     _ensure_account_active_column(engine)
+    _ensure_pipeline_job_full_scan_column(engine)
     _cleanup_dangling_pet_occurrences(engine)
     _disable_learn_schedules(engine)
 
@@ -538,6 +539,25 @@ def _ensure_pipeline_job_target_asset_column(engine) -> None:
     with engine.begin() as connection:
         connection.exec_driver_sql(
             "ALTER TABLE pipeline_jobs ADD COLUMN target_immich_asset_id VARCHAR(255)"
+        )
+
+
+def _ensure_pipeline_job_full_scan_column(engine) -> None:
+    """
+    Issue #440: scan/full_pipeline jobs record whether they ran a full scan.
+    Existing rows default to false. The flag only selects the mode of a job
+    that hasn't run yet, so finished jobs are unaffected, and a queued job
+    running incrementally matches the new default.
+    """
+    inspector = inspect(engine)
+    columns = {column["name"] for column in inspector.get_columns("pipeline_jobs")}
+
+    if "full_scan" in columns:
+        return
+
+    with engine.begin() as connection:
+        connection.exec_driver_sql(
+            "ALTER TABLE pipeline_jobs ADD COLUMN full_scan BOOLEAN NOT NULL DEFAULT 0"
         )
 
 

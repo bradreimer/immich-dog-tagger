@@ -73,7 +73,7 @@ def test_scan_runs_through_job_runner_and_persists_job(capsys):
         def __init__(self, client, session, cache_dir=None, account_id=None):
             pass
 
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             return 3
 
     with (
@@ -106,7 +106,7 @@ def test_scan_failure_returns_nonzero_and_persists_failed_job():
         def __init__(self, client, session, cache_dir=None, account_id=None):
             pass
 
-        def scan(self, limit=None, force=False, should_cancel=None):
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
             raise RuntimeError("scan exploded")
 
     with (
@@ -340,3 +340,34 @@ def test_sync_repair_fixes_drift_and_a_second_audit_is_clean(
             main()
 
         assert "Immich matches state.db" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("extra_args", "expected_incremental"),
+    [([], True), (["--full"], False)],
+)
+def test_scan_is_incremental_unless_full(extra_args, expected_incremental):
+    """Issue #440: `scan` defaults to incremental; `--full` lists everything."""
+    seen = []
+
+    class FakeScanner:
+        def __init__(self, client, session, cache_dir=None, account_id=None):
+            pass
+
+        def scan(self, limit=None, force=False, should_cancel=None, incremental=False):
+            seen.append(incremental)
+            return 0
+
+    with (
+        patch("sys.argv", ["immich-dog-tagger", "scan", *extra_args]),
+        patch("immich_dog_tagger.services.job_execution.Scanner", FakeScanner),
+    ):
+        main()
+
+    assert seen == [expected_incremental]
+
+    engine = create_database(load_config().state_dir)
+
+    with Session(engine) as session:
+        job = session.query(PipelineJob).order_by(PipelineJob.id.desc()).first()
+        assert job.full_scan is not expected_incremental

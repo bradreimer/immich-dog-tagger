@@ -236,3 +236,25 @@ def test_jobs_create_rejects_look_harder(api_client):
 
     assert response.status_code == 400
     assert "Photo Lookup" in response.json()["detail"]
+
+
+def test_jobs_create_full_scan_is_stored_and_returned(api_client):
+    # Issue #440: Process new photos is incremental unless full_scan is set.
+    default = api_client.post(
+        "/jobs", json={"operation": "full_pipeline", "start": False}
+    ).json()
+    full = api_client.post(
+        "/jobs",
+        json={"operation": "full_pipeline", "start": False, "full_scan": True},
+    ).json()
+
+    assert default["full_scan"] is False
+    assert full["full_scan"] is True
+
+
+def test_jobs_create_rejects_full_scan_for_non_scanning_operation(api_client):
+    response = api_client.post(
+        "/jobs", json={"operation": "reclassify", "start": False, "full_scan": True}
+    )
+
+    assert response.status_code == 400

@@ -73,10 +73,14 @@ def create_job(
             detail="Look harder acts on one photo. Start it from Photo Lookup instead.",
         )
 
-    job = service.create_job(
-        operation=request.operation,
-        account_id=request.account_id,
-    )
+    try:
+        job = service.create_job(
+            operation=request.operation,
+            account_id=request.account_id,
+            full_scan=request.full_scan,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
 
     if request.start:
         dispatcher.trigger()
