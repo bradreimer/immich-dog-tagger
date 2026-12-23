@@ -242,5 +242,5 @@ Harassment, personal attacks, and discrimination aren't welcome here.
 
 ## License
 
-By contributing, you agree your contributions are licensed under the same license as the project.
-See [LICENSE](LICENSE).
+By contributing, you agree your contributions are licensed under the same license as the project,
+[AGPL-3.0](LICENSE). New dependencies need a license that's compatible with it.

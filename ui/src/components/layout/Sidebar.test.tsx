@@ -29,6 +29,21 @@ describe("Sidebar", () => {
     expect(screen.queryByText(/^v\d/)).not.toBeInTheDocument();
   });
 
+  it.each([
+    ["1.58.0", "/tree/v1.58.0"],
+    ["1.58.0+a1b2c3d", "/tree/a1b2c3d"],
+  ])("links to the source of version %s", async (version, path) => {
+    vi.mocked(api.getHealth).mockResolvedValueOnce({ status: "ok", version });
+
+    render(<Sidebar currentPath="/" onNavigate={vi.fn()} />);
+    await screen.findByText(`v${version}`);
+
+    expect(screen.getByRole("link", { name: "Source code (AGPL-3.0)" })).toHaveAttribute(
+      "href",
+      `https://github.com/bradreimer/immich-dog-tagger${path}`,
+    );
+  });
+
   it("highlights Dogs & Cats while on a pet's Insights sub-route", async () => {
     render(<Sidebar currentPath="/dogs/3/insights" onNavigate={vi.fn()} />);
 

@@ -15,6 +15,7 @@ COPY --from=uv /uv /usr/local/bin/uv
 COPY pyproject.toml uv.lock README.md ./
 RUN uv sync --locked --no-dev --no-install-project
 
+COPY LICENSE ./
 COPY src ./src
 RUN uv sync --locked --no-dev --no-editable
 
@@ -40,6 +41,7 @@ RUN useradd --uid 1000 --user-group --create-home app \
  && chmod -R 777 /tmp/ultralytics
 
 COPY --from=builder /app/.venv /app/.venv
+COPY LICENSE /app/LICENSE
 COPY docker/entrypoint.sh /app/bin/docker-entrypoint
 COPY docker/cli.sh /app/bin/immich-dog-tagger
 

@@ -1,0 +1,20 @@
+# Read by the image scan in .github/workflows. Each entry needs a reason it doesn't apply.
+ignore:
+  # The flaw is in contrib/infback9, which GDAL compiles in and Alpine's zlib package doesn't:
+  # libz.so.1 has no inflateBack9 symbols. Remove this once the scan stops reporting it.
+  - vulnerability: CVE-2026-4738
+    package:
+      name: zlib
+      type: apk
+
+  # Both flaws are in audio and video filters driven by runtime filter commands. The FFmpeg copy
+  # comes with opencv-python, which YOLO needs. The app only gives YOLO decoded photos, and never
+  # opens video. Remove these once opencv-python bundles FFmpeg 9.1.
+  - vulnerability: CVE-2026-135736
+    package:
+      name: ffmpeg
+      type: binary
+  - vulnerability: CVE-2026-135743
+    package:
+      name: ffmpeg
+      type: binary

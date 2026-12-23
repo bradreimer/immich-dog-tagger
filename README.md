@@ -195,4 +195,9 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) before opening a pull request, and
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+[AGPL-3.0](LICENSE). You can use, change, and share the app, including commercially. If you
+distribute it, or let other people use your modified version over a network, offer them your source
+code under the same license.
+
+Code published before this change, up to version 1.57.0, is also available under the MIT license.
+[ADR-014](docs/adr/ADR-014-agpl-license.md) explains why the license changed.

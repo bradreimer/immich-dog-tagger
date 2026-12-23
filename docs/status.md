@@ -11,8 +11,6 @@ This page covers what's in progress and what's known to be missing. For what shi
 
 ## Known issues
 
-- The backend image includes Ultralytics, which is licensed under AGPL-3.0, while this project is
-  MIT. Whether to relicense or replace the detector is undecided.
 - The app has been validated with synthetic data at the scale of 30,000 photos, not with a real
   library of that size on the maintainer's hardware.
 - Some pipeline status counters may need cleanup.
