@@ -10,11 +10,10 @@ ignore:
   # Both flaws are in audio and video filters driven by runtime filter commands. The FFmpeg copy
   # comes with opencv-python, which YOLO needs. The app only gives YOLO decoded photos, and never
   # opens video. Remove these once opencv-python bundles FFmpeg 9.1.
+  # No package type here: a scan of the image calls it "binary", and a scan of its SBOM doesn't.
   - vulnerability: CVE-2026-135736
     package:
       name: ffmpeg
-      type: binary
   - vulnerability: CVE-2026-135743
     package:
       name: ffmpeg
-      type: binary
