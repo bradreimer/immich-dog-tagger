@@ -9,6 +9,7 @@ import hashlib
 import hmac
 import os
 import secrets
+import threading
 import time
 from collections import deque
 from collections.abc import Callable
@@ -45,15 +46,12 @@ class AuthService:
         self.required = bool(password)
         self._clock = clock
         self._failures: deque[float] = deque()
+        self._sign_in_lock = threading.Lock()
 
         if self.required:
-            self._password_digest = _digest(password)
-            # Mixing in the password signs everyone out when it changes.
-            self._signing_key = hmac.digest(
-                _load_or_create_key(state_dir / SESSION_KEY_FILE),
-                self._password_digest,
-                "sha256",
-            )
+            self._salt = _load_or_create_key(state_dir / SESSION_KEY_FILE)
+            # Deriving the signing key from the password signs everyone out when it changes.
+            self._password_hash, self._signing_key = _derive(password, self._salt)
 
     def sign_in(self, password: str) -> str | None:
         """
@@ -62,6 +60,11 @@ class AuthService:
         Raises :class:`TooManyAttemptsError` without checking the password while attempts are
         limited, so guessing stays slow even if one of the guesses is right.
         """
+        # One at a time, so parallel guesses can't all pass the limit before any is counted.
+        with self._sign_in_lock:
+            return self._sign_in(password)
+
+    def _sign_in(self, password: str) -> str | None:
         now = self._clock()
 
         while self._failures and self._failures[0] <= (
@@ -73,7 +76,9 @@ class AuthService:
             wait = self._failures[0] + FAILED_SIGN_IN_WINDOW_SECONDS - now
             raise TooManyAttemptsError(max(1, round(wait)))
 
-        if not hmac.compare_digest(_digest(password), self._password_digest):
+        password_hash, _ = _derive(password, self._salt)
+
+        if not hmac.compare_digest(password_hash, self._password_hash):
             self._failures.append(now)
             return None
 
@@ -96,8 +101,15 @@ class AuthService:
         return hmac.new(self._signing_key, expires.encode(), hashlib.sha256).hexdigest()
 
 
-def _digest(value: str) -> bytes:
-    return hashlib.sha256(value.encode()).digest()
+def _derive(password: str, salt: bytes) -> tuple[bytes, bytes]:
+    """
+    Return a hash that checks the password, and a key that signs sessions.
+
+    Deliberately slow, so that a leaked session key and cookie don't make the password easy to
+    guess. The cost follows OWASP's scrypt guidance: about 16 MB, and a fraction of a second.
+    """
+    derived = hashlib.scrypt(password.encode(), salt=salt, n=2**14, r=8, p=5, dklen=64)
+    return derived[:32], derived[32:]
 
 
 def _load_or_create_key(path: Path) -> bytes:

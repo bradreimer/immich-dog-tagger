@@ -1,4 +1,5 @@
 import stat
+from concurrent.futures import ThreadPoolExecutor
 
 import pytest
 from fastapi.routing import APIRoute
@@ -114,6 +115,21 @@ def test_failed_attempts_are_limited(client):
     response = sign_in(client)
     assert response.status_code == 429
     assert int(response.headers["retry-after"]) > 0
+
+
+def test_parallel_attempts_cannot_exceed_the_limit(tmp_path):
+    service = AuthService(PASSWORD, tmp_path, clock=Clock())
+
+    def guess(number):
+        try:
+            return service.sign_in(f"guess {number}")
+        except TooManyAttemptsError:
+            return "limited"
+
+    with ThreadPoolExecutor(max_workers=20) as pool:
+        results = list(pool.map(guess, range(20)))
+
+    assert results.count(None) == MAX_FAILED_SIGN_INS
 
 
 def test_limit_ends_after_the_window(tmp_path):

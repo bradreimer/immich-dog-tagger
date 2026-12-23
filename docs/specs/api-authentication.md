@@ -38,6 +38,8 @@ network can't use it.
 - Requests that change data are refused when the browser reports that they came from another
   origin.
 - After 10 failed attempts in a minute, further attempts are refused until the minute passes.
+- The password check and the session signing key use scrypt, so a leaked `session.key` and cookie
+  don't make the password easy to guess.
 - Changing the password, or deleting `session.key` from the state directory, signs everyone out.
 - The web UI shows a sign-in page when the server requires one, including when a session ends
   partway through, and it offers **Sign out** in the sidebar.
