@@ -2,10 +2,11 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 import numpy as np
+import pytest
 from sqlalchemy.orm import Session
 
 from immich_dog_tagger.classifier import IdentityClassifier
-from immich_dog_tagger.embeddings import embedding_to_blob
+from immich_dog_tagger.embeddings import blob_to_embedding, embedding_to_blob
 from immich_dog_tagger.enums import (
     ClassificationSources,
     EmbeddingSources,
@@ -949,6 +950,43 @@ def test_correction_does_not_hold_write_lock_during_embedding_inference(
         thread.join(timeout=5)
 
     assert results["classification"].identity == "Fibs"
+
+
+@pytest.mark.parametrize(
+    ("embedding", "embedding_model", "learned"),
+    [
+        ([0, 1, 0], "fake:test", [0, 1, 0]),
+        ([0, 1, 0], "old:model", [1, 0, 0]),
+        (None, None, [1, 0, 0]),
+    ],
+    ids=["current-model", "other-model", "missing"],
+)
+def test_correction_learns_the_stored_embedding_only_from_the_current_model(
+    engine, embedding, embedding_model, learned
+):
+    """Issue #458: a usable stored embedding makes running the model again unnecessary."""
+    with Session(engine) as session:
+        classification = CropClassification(
+            crop=Crop(detection_id=1, path="fibs.jpg"),
+            identity=None,
+            confidence=0.2,
+            embedding=(
+                embedding_to_blob(np.array(embedding, dtype=np.float32))
+                if embedding
+                else None
+            ),
+            embedding_model=embedding_model,
+        )
+        session.add(classification)
+        session.commit()
+
+        ClassificationCorrectionService(
+            session, Learner(FakeEmbedder(), session)
+        ).correct(classification.id, "Fibs")
+
+        example = session.query(EmbeddingExample).one()
+        assert blob_to_embedding(example.embedding).tolist() == learned
+        assert example.embedding_model == "fake:test"
 
 
 def test_correct_species_rejects_unknown_classification(engine):

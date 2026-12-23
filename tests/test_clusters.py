@@ -3,6 +3,8 @@ Service coverage for cluster recommendations and cluster approval
 (issue #141).
 """
 
+import sqlite3
+from contextlib import closing
 from datetime import UTC, datetime
 
 import numpy as np
@@ -10,7 +12,7 @@ import pytest
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
-from immich_dog_tagger.embeddings import embedding_to_blob
+from immich_dog_tagger.embeddings import blob_to_embedding, embedding_to_blob
 from immich_dog_tagger.enums import (
     AssetStatus,
     ClassificationSources,
@@ -66,6 +68,21 @@ class ExplodingEmbedder(FakeEmbedder):
             raise RuntimeError("embedder exploded")
 
         return super().embed(path)
+
+
+class ExplodingCorrectionService(ClassificationCorrectionService):
+    """Fails once a given number of photos have been corrected."""
+
+    def __init__(self, *args, fail_after: int, **kwargs):
+        super().__init__(*args, **kwargs)
+        self.remaining = fail_after
+
+    def correct(self, *args, **kwargs):
+        if self.remaining == 0:
+            raise RuntimeError("correction exploded")
+
+        self.remaining -= 1
+        return super().correct(*args, **kwargs)
 
 
 def _identity(session, name="Fibs", species=Species.DOG) -> Identity:
@@ -873,12 +890,18 @@ def test_approval_leaves_committed_progress_when_it_fails_midway(engine):
         _identity(session)
 
         members = [
-            _classification(session, path=f"crop-{index}.jpg") for index in range(7)
+            _classification(
+                session,
+                path=f"crop-{index}.jpg",
+                embedding_model=FakeEmbedder.MODEL_ID,
+            )
+            for index in range(7)
         ]
 
-        correction = ClassificationCorrectionService(
+        correction = ExplodingCorrectionService(
             session=session,
-            learner=Learner(embedder=ExplodingEmbedder(fail_after=5), session=session),
+            learner=Learner(embedder=FakeEmbedder(), session=session),
+            fail_after=5,
         )
         service = ClusterApprovalService(session, correction, batch_size=2)
 
@@ -893,8 +916,8 @@ def test_approval_leaves_committed_progress_when_it_fails_midway(engine):
     with Session(engine) as session:
         committed = session.scalar(select(func.count()).select_from(ReviewAction))
 
-        # Four members committed in two batches of two; the fifth failed and
-        # took only its own uncommitted batch down with it.
+        # Four members committed in two batches of two; the sixth failed and
+        # took only its own uncommitted batch, the fifth, down with it.
         assert committed == 4
         assert session.scalar(select(func.count()).select_from(EmbeddingExample)) == 4
 
@@ -1607,3 +1630,90 @@ class TestTag:
                 _approval_service(session).tag(
                     identity=identity, species=species, classification_ids=ids
                 )
+
+
+class LockProbeEmbedder(FakeEmbedder):
+    """Records whether another connection could write while the model runs."""
+
+    def __init__(self, database_path):
+        super().__init__()
+        self.database_path = database_path
+        self.lock_was_free = []
+
+    def embed(self, path):
+        with closing(sqlite3.connect(self.database_path, timeout=0)) as probe:
+            try:
+                probe.execute("BEGIN IMMEDIATE")
+                self.lock_was_free.append(True)
+            except sqlite3.OperationalError:
+                self.lock_was_free.append(False)
+
+        return super().embed(path)
+
+
+class TestBatchInference:
+    """Bulk corrections must not hold the write lock while the model runs (issue #458)."""
+
+    def test_reuses_stored_embeddings(self, engine):
+        with Session(engine) as session:
+            _identity(session, "Hermann")
+            vector = [0.0, 1.0, 0.0]
+            photos = [
+                _classification(
+                    session,
+                    path=f"{index}.jpg",
+                    embedding=vector,
+                    embedding_model=FakeEmbedder.MODEL_ID,
+                )
+                for index in range(3)
+            ]
+            embedder = FakeEmbedder()
+
+            summary = _approval_service(session, embedder).tag(
+                identity="Hermann",
+                species=Species.DOG,
+                classification_ids=[photo.id for photo in photos],
+            )
+
+            assert summary.applied == 3
+            assert embedder.calls == 0
+            examples = session.scalars(select(EmbeddingExample)).all()
+            assert len(examples) == 3
+            for example in examples:
+                assert blob_to_embedding(example.embedding).tolist() == vector
+                assert example.embedding_model == FakeEmbedder.MODEL_ID
+
+    def test_releases_the_write_lock_before_running_the_model(self, engine):
+        with Session(engine) as session:
+            _identity(session, "Hermann")
+            # The stored embeddings come from another model, so each one is recomputed,
+            # except for the photo in the middle.
+            models = ["old:model", "old:model", FakeEmbedder.MODEL_ID, "old:model"]
+            photos = [
+                _classification(session, path=f"{index}.jpg", embedding_model=model)
+                for index, model in enumerate(models)
+            ]
+            embedder = LockProbeEmbedder(engine.url.database)
+
+            summary = _approval_service(session, embedder).tag(
+                identity="Hermann",
+                species=Species.DOG,
+                classification_ids=[photo.id for photo in photos],
+            )
+
+            assert summary.applied == 4
+            assert embedder.lock_was_free == [True, True, True]
+
+    def test_keeps_every_finished_photo_when_the_model_fails(self, engine):
+        with Session(engine) as session:
+            _identity(session)
+            ids = [_classification(session, path=f"{i}.jpg").id for i in range(7)]
+
+            with pytest.raises(RuntimeError):
+                _approval_service(session, ExplodingEmbedder(fail_after=5)).tag(
+                    identity="Fibs", species=Species.DOG, classification_ids=ids
+                )
+
+        with Session(engine) as session:
+            assert session.scalar(select(func.count(ReviewAction.id))) == 5
+            assert session.scalar(select(func.count(EmbeddingExample.id))) == 5
