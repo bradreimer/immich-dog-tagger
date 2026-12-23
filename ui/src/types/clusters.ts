@@ -46,7 +46,8 @@ export interface ApprovalSkip {
 }
 
 export interface ClusterApprovalResult {
-  identity: string;
+  /** Null when the photos were set to Unknown. */
+  identity: string | null;
   applied: number;
   skipped: number;
   skips: ApprovalSkip[];

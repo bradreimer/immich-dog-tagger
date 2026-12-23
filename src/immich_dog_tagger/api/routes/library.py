@@ -19,6 +19,7 @@ from immich_dog_tagger.api.schemas import (
     ClusterProposalResponse,
     ClusterRejectionRequest,
     LibraryPageResponse,
+    LibraryTagRequest,
 )
 from immich_dog_tagger.enums import ClusterSort, LibrarySort, Species
 from immich_dog_tagger.services.app_settings import AutoReclassifyService
@@ -66,6 +67,43 @@ def library(
     )
 
     return LibraryPageResponse.from_page(page)
+
+
+@router.post(
+    "/tag",
+    response_model=ClusterApprovalResponse,
+)
+def tag_photos(
+    request: LibraryTagRequest,
+    service: Annotated[
+        ClusterApprovalService,
+        Depends(get_cluster_approval_service),
+    ],
+    auto_reclassify: Annotated[
+        AutoReclassifyService,
+        Depends(get_auto_reclassify_service),
+    ],
+):
+    """
+    Set the pet in every listed photo, reviewed or not, as N ordinary
+    corrections (issue #437).
+    """
+    try:
+        summary = service.tag(
+            identity=request.identity,
+            species=request.species,
+            classification_ids=request.classification_ids,
+        )
+    except ValueError as e:
+        raise HTTPException(
+            status_code=400,
+            detail=str(e),
+        ) from e
+
+    if summary.applied:
+        auto_reclassify.request()
+
+    return ClusterApprovalResponse.from_summary(summary)
 
 
 @router.get(

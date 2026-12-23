@@ -660,6 +660,30 @@ export async function reassignCluster(
   return response.json();
 }
 
+/** Set the pet in each listed photo, reviewed or not (issue #437). `null` means Unknown. */
+export async function tagPhotos(
+  pet: Pick<Dog, "name" | "species"> | null,
+  classificationIds: number[],
+): Promise<ClusterApprovalResult> {
+  const response = await apiFetch("/api/library/tag", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+    },
+    body: JSON.stringify({
+      identity: pet?.name ?? null,
+      species: pet?.species ?? null,
+      classification_ids: classificationIds,
+    }),
+  });
+
+  if (!response.ok) {
+    throw new Error("Couldn't update the selected photos");
+  }
+
+  return response.json();
+}
+
 /**
  * Record that every listed photo is *not* this pet (issue #144).
  *

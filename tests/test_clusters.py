@@ -1517,3 +1517,93 @@ def test_clusters_never_mix_models_with_the_same_dimension(engine):
         )
 
         assert [cluster.size for cluster in proposal.clusters] == [1, 1]
+
+
+class TestTag:
+    """Batch tagging from the Library grid (issue #437)."""
+
+    def test_tags_reviewed_and_unreviewed_photos_as_corrections(self, engine):
+        with Session(engine) as session:
+            _identity(session, "Fibs")
+            _identity(session, "Hermann")
+            pending = _classification(session, path="pending.jpg")
+            reviewed = _classification(session, path="reviewed.jpg", reviewed=True)
+            unknown = _classification(session, path="unknown.jpg", identity=None)
+            ids = [pending.id, reviewed.id, unknown.id]
+
+            summary = _approval_service(session).tag(
+                identity="Hermann", species=Species.DOG, classification_ids=ids
+            )
+
+            assert (summary.applied, summary.skipped) == (3, 0)
+            for classification_id in ids:
+                classification = session.get(CropClassification, classification_id)
+                assert classification.identity == "Hermann"
+                assert classification.source == ClassificationSources.REVIEW
+                assert classification.review_actions[-1].identity == "Hermann"
+            learned = [
+                e.identity.name for e in session.scalars(select(EmbeddingExample))
+            ]
+            assert learned == ["Hermann"] * 3
+
+    def test_unknown_removes_the_pet_and_its_learned_example(self, engine):
+        with Session(engine) as session:
+            _identity(session, "Fibs")
+            photo = _classification(session, path="a.jpg")
+            service = _approval_service(session)
+            service.tag(
+                identity="Fibs", species=Species.DOG, classification_ids=[photo.id]
+            )
+
+            summary = service.tag(
+                identity=None, species=None, classification_ids=[photo.id]
+            )
+
+            assert summary.applied == 1
+            assert photo.identity is None
+            assert session.scalar(select(func.count(EmbeddingExample.id))) == 0
+
+    def test_reports_each_photo_it_cannot_tag(self, engine):
+        with Session(engine) as session:
+            _identity(session, "Fibs")
+            cat = _classification(session, path="cat.jpg", species=Species.CAT)
+            junk = _classification(session, path="junk.jpg")
+            junk.crop.not_animal = True
+            done = _classification(session, path="done.jpg")
+            service = _approval_service(session)
+            service.tag(
+                identity="Fibs", species=Species.DOG, classification_ids=[done.id]
+            )
+
+            summary = service.tag(
+                identity="Fibs",
+                species=Species.DOG,
+                classification_ids=[cat.id, junk.id, done.id, done.id, 999],
+            )
+
+            assert summary.applied == 0
+            assert [skip.reason for skip in summary.skips] == [
+                "species-mismatch",
+                "not-an-animal",
+                "unchanged",
+                "duplicate",
+                "not-found",
+            ]
+            assert len(done.review_actions) == 1
+
+    @pytest.mark.parametrize(
+        ("identity", "species", "ids"),
+        [
+            ("Nobody", Species.DOG, [1]),
+            ("Fibs", None, [1]),
+            ("Fibs", Species.DOG, []),
+        ],
+    )
+    def test_refuses_an_invalid_request(self, engine, identity, species, ids):
+        with Session(engine) as session:
+            _identity(session, "Fibs")
+
+            with pytest.raises(ValueError):
+                _approval_service(session).tag(
+                    identity=identity, species=species, classification_ids=ids
+                )
