@@ -29,6 +29,7 @@ deliberately refuses ("already-reviewed").
 """
 
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import datetime
 
@@ -42,7 +43,7 @@ from immich_dog_tagger.clustering import (
     medoid,
 )
 from immich_dog_tagger.embeddings import blob_to_embedding
-from immich_dog_tagger.enums import ClusterSort, Species
+from immich_dog_tagger.enums import ClassificationSources, ClusterSort, Species
 from immich_dog_tagger.models import (
     Crop,
     CropClassification,
@@ -254,7 +255,8 @@ class ApprovalSkip:
 
 @dataclass(frozen=True)
 class ApprovalSummary:
-    identity: str
+    #: None when the photos were set to Unknown.
+    identity: str | None
     applied: int
     skips: list[ApprovalSkip]
 
@@ -814,50 +816,16 @@ class ClusterApprovalService:
         if pet is None:
             raise ValueError(f"No {species.value} named {identity!r}")
 
-        applied = 0
-        skips: list[ApprovalSkip] = []
-        seen: set[int] = set()
-        since_commit = 0
-
-        try:
-            for classification_id in classification_ids:
-                if classification_id in seen:
-                    skips.append(ApprovalSkip(classification_id, "duplicate"))
-                    continue
-
-                seen.add(classification_id)
-
-                reason = self._rejection_reason(
-                    classification_id,
-                    identity,
-                    species,
-                    require_recommended=require_recommended,
-                )
-
-                if reason is not None:
-                    skips.append(ApprovalSkip(classification_id, reason))
-                    continue
-
-                self.correction_service.correct(
-                    classification_id,
-                    identity,
-                    commit=False,
-                )
-
-                applied += 1
-                since_commit += 1
-
-                if since_commit >= self.batch_size:
-                    self.session.commit()
-                    since_commit = 0
-
-            if since_commit:
-                self.session.commit()
-        except Exception:
-            # Discard only the batch still in flight; everything committed
-            # by an earlier checkpoint stays applied.
-            self.session.rollback()
-            raise
+        applied, skips = self._correct_each(
+            classification_ids,
+            identity,
+            lambda classification_id: self._rejection_reason(
+                classification_id,
+                identity,
+                species,
+                require_recommended=require_recommended,
+            ),
+        )
 
         logger.info(
             "Cluster %s for %r: %d applied, %d skipped",
@@ -954,47 +922,15 @@ class ClusterApprovalService:
         if target is None:
             raise ValueError(f"No {species.value} named {target_identity!r}")
 
-        applied = 0
-        skips: list[ApprovalSkip] = []
-        seen: set[int] = set()
-        since_commit = 0
-
-        try:
-            for classification_id in classification_ids:
-                if classification_id in seen:
-                    skips.append(ApprovalSkip(classification_id, "duplicate"))
-                    continue
-
-                seen.add(classification_id)
-
-                reason = self._move_rejection_reason(
-                    classification_id,
-                    source_identity,
-                    species,
-                )
-
-                if reason is not None:
-                    skips.append(ApprovalSkip(classification_id, reason))
-                    continue
-
-                self.correction_service.correct(
-                    classification_id,
-                    target_identity,
-                    commit=False,
-                )
-
-                applied += 1
-                since_commit += 1
-
-                if since_commit >= self.batch_size:
-                    self.session.commit()
-                    since_commit = 0
-
-            if since_commit:
-                self.session.commit()
-        except Exception:
-            self.session.rollback()
-            raise
+        applied, skips = self._correct_each(
+            classification_ids,
+            target_identity,
+            lambda classification_id: self._move_rejection_reason(
+                classification_id,
+                source_identity,
+                species,
+            ),
+        )
 
         logger.info(
             "Confirmed-photo move %r -> %r: %d applied, %d skipped",
@@ -1009,6 +945,143 @@ class ClusterApprovalService:
             applied=applied,
             skips=skips,
         )
+
+    def tag(
+        self,
+        *,
+        identity: str | None,
+        species: Species | None,
+        classification_ids: list[int],
+    ) -> ApprovalSummary:
+        """
+        Set the pet shown in each listed photo from the Library grid (issue #437), or
+        `identity=None` for Unknown.
+
+        The Library shows reviewed and unreviewed photos side by side, and the owner picked
+        these ones while looking at what each is labeled now. So unlike `approve()` and
+        `move()`, this accepts both, the same as correcting each photo individually would.
+        """
+        if not classification_ids:
+            raise ValueError("Cannot tag an empty selection")
+
+        if len(classification_ids) > self.max_approval_size:
+            raise ValueError(
+                f"Cannot tag more than {self.max_approval_size} photos at once"
+            )
+
+        if identity is not None:
+            if species is None:
+                raise ValueError("A species is required to identify the pet")
+
+            pet = self.session.scalar(
+                select(Identity).where(
+                    Identity.name == identity,
+                    Identity.species == species,
+                )
+            )
+
+            if pet is None:
+                raise ValueError(f"No {species.value} named {identity!r}")
+
+        applied, skips = self._correct_each(
+            classification_ids,
+            identity,
+            lambda classification_id: self._tag_rejection_reason(
+                classification_id,
+                identity,
+                species,
+            ),
+        )
+
+        logger.info(
+            "Library batch tag as %r: %d applied, %d skipped",
+            identity,
+            applied,
+            len(skips),
+        )
+
+        return ApprovalSummary(
+            identity=identity,
+            applied=applied,
+            skips=skips,
+        )
+
+    def _tag_rejection_reason(
+        self,
+        classification_id: int,
+        identity: str | None,
+        species: Species | None,
+    ) -> str | None:
+        classification = self.session.get(CropClassification, classification_id)
+
+        if classification is None:
+            return "not-found"
+
+        if classification.crop.not_animal:
+            return "not-an-animal"
+
+        if identity is not None and classification.crop.species != species:
+            return "species-mismatch"
+
+        if (
+            classification.source == ClassificationSources.REVIEW
+            and classification.identity == identity
+        ):
+            # Already settled this way, so another ReviewAction would only be noise.
+            return "unchanged"
+
+        return None
+
+    def _correct_each(
+        self,
+        classification_ids: list[int],
+        identity: str | None,
+        skip_reason: Callable[[int], str | None],
+    ) -> tuple[int, list[ApprovalSkip]]:
+        """
+        Correct every member that `skip_reason` has no objection to, committing in batches.
+        """
+        applied = 0
+        skips: list[ApprovalSkip] = []
+        seen: set[int] = set()
+        since_commit = 0
+
+        try:
+            for classification_id in classification_ids:
+                if classification_id in seen:
+                    skips.append(ApprovalSkip(classification_id, "duplicate"))
+                    continue
+
+                seen.add(classification_id)
+
+                reason = skip_reason(classification_id)
+
+                if reason is not None:
+                    skips.append(ApprovalSkip(classification_id, reason))
+                    continue
+
+                self.correction_service.correct(
+                    classification_id,
+                    identity,
+                    commit=False,
+                )
+
+                applied += 1
+                since_commit += 1
+
+                if since_commit >= self.batch_size:
+                    self.session.commit()
+                    since_commit = 0
+
+            if since_commit:
+                self.session.commit()
+        except Exception:
+            # Discard only the batch still in flight; everything committed
+            # by an earlier checkpoint stays applied.
+            self.session.rollback()
+            raise
+
+        return applied, skips
 
     def _move_rejection_reason(
         self,

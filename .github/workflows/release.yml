@@ -1,0 +1,109 @@
+# Every push to `main` is tested and published as the `edge` images. release-please also keeps a
+# release pull request open; merging it tags the version, creates the GitHub Release, and
+# publishes the versioned images. See docs/specs/release-and-image-publishing.md.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Never cancel a run in progress: it may be partway through publishing a release.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    name: Checks
+    uses: ./.github/workflows/ci.yml
+
+  release-please:
+    name: Update release PR
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    outputs:
+      release_created: ${{ steps.release.outputs.release_created }}
+      tag_name: ${{ steps.release.outputs.tag_name }}
+      version: ${{ steps.release.outputs.version }}
+    steps:
+      # Pull requests opened with the default GITHUB_TOKEN don't trigger CI, so the required
+      # checks on the release PR never start by themselves. A GitHub App token avoids that.
+      # Without the app configured this still works: close and reopen the release PR to run CI.
+      - name: Create a GitHub App token
+        id: app-token
+        if: vars.RELEASE_APP_CLIENT_ID != ''
+        uses: actions/create-github-app-token@acaece7d8da19e4b5d04e168913c70a76932682e # v3.5.0
+        with:
+          client-id: ${{ vars.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-issues: write
+          permission-pull-requests: write
+
+      - name: Run release-please
+        id: release
+        uses: googleapis/release-please-action@27f1e904f8f8f51ba798e71484ab92895a74d0dc # v5.0.4
+        with:
+          token: ${{ steps.app-token.outputs.token || github.token }}
+
+  publish-edge:
+    name: Publish edge
+    needs: checks
+    if: github.ref == 'refs/heads/main'
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      ref: ${{ github.sha }}
+
+  publish-release:
+    name: Publish release
+    needs: release-please
+    if: needs.release-please.outputs.release_created == 'true'
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    uses: ./.github/workflows/publish-images.yml
+    with:
+      ref: ${{ needs.release-please.outputs.tag_name }}
+      version: ${{ needs.release-please.outputs.version }}
+
+  # The README downloads these from the latest release, so the compose file always matches the
+  # images it starts.
+  release-assets:
+    name: Attach compose files
+    needs: [release-please, publish-release]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.release-please.outputs.tag_name }}
+          persist-credentials: false
+
+      - name: Upload to the GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.release-please.outputs.tag_name }}
+        run: |
+          # GitHub renames assets that start with a dot, so publish .env.example as example.env.
+          cp .env.example example.env
+          gh release upload "${TAG}" docker-compose.yml docker-compose.prod.yml \
+            config.example.json example.env --clobber

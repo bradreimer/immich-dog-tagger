@@ -16,8 +16,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+from immich_dog_tagger.api.auth import AuthMiddleware
 from immich_dog_tagger.api.routes import (
     accounts,
+    auth,
     classifications,
     crops,
     diagnostics,
@@ -34,7 +36,9 @@ from immich_dog_tagger.api.routes import (
     settings,
 )
 from immich_dog_tagger.config import ConfigError, load_config
+from immich_dog_tagger.database import SchemaTooNewError
 from immich_dog_tagger.services.accounts import AccountService
+from immich_dog_tagger.services.backup import BackupError
 from immich_dog_tagger.services.job_recovery import recover_interrupted_jobs
 from immich_dog_tagger.services.scheduler_loop import SchedulerHealth, run_scheduler
 from immich_dog_tagger.version import get_version
@@ -50,7 +54,17 @@ async def lifespan(app: FastAPI):
         logging.getLogger(__name__).critical("Configuration error: %s", e)
         raise SystemExit(1) from None
 
-    engine = get_engine()
+    if not config.app_password:
+        logging.getLogger(__name__).warning(
+            "No password is set, so anyone who can reach this server can use it. Set "
+            "APP_PASSWORD to require one. See docs/deployment.md."
+        )
+
+    try:
+        engine = get_engine()
+    except (SchemaTooNewError, BackupError) as e:
+        logging.getLogger(__name__).critical("Can't open the database: %s", e)
+        raise SystemExit(1) from None
 
     with Session(engine) as session:
         recover_interrupted_jobs(session)
@@ -83,6 +97,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # Added before CORS so that CORS wraps it, and a 401 still carries CORS headers.
+    app.add_middleware(AuthMiddleware)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -93,6 +110,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(accounts.router)
+    app.include_router(auth.router)
     app.include_router(classifications.router)
     app.include_router(crops.router)
     app.include_router(diagnostics.router)

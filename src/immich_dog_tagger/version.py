@@ -3,12 +3,11 @@
 Reads from installed package metadata (populated from `pyproject.toml` at build/install
 time) instead of duplicating the version string as a separate literal.
 
-The Docker image bakes in the short commit it was built from via the `GIT_COMMIT`
-environment variable (set from a build arg in `Dockerfile`, populated by CI on every
-push to `main` — see `.github/workflows/docker-publish.yml`). When present, it's
-appended as a PEP 440 local version segment, e.g. `1.7.0+a1b2c3d`, so a running
-container's version string identifies the exact commit it shipped from. A `docker
-build` without the arg (or a non-Docker install) simply omits the segment.
+Release images report exactly the version they are tagged with, e.g. `1.58.0`. Images built
+from an unreleased commit on `main` (the `edge` tag) bake in that commit through the
+`GIT_COMMIT` build arg (see `.github/workflows/publish-images.yml`), and it's appended as a
+PEP 440 local version segment, e.g. `1.58.0+a1b2c3d`: the last release, plus the exact commit
+the container was built from.
 """
 
 import os

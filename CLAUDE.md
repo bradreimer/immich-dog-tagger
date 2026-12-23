@@ -36,12 +36,14 @@ This is the required workflow — follow it before writing code for any meaningf
    first (`.github/ISSUE_TEMPLATE/feature_request.md`). The issue number is the ticket ID;
    reference it in the commit body (e.g. `Closes #123`).
 3. Implement in small, focused commits with tests.
-4. Update [docs/status.md](docs/status.md) and the relevant spec/ticket as progress changes.
+4. Update the relevant spec/ticket as progress changes, and [docs/status.md](docs/status.md) when
+   work in progress or a known issue changes. Don't record shipped work there, and don't edit
+   `CHANGELOG.md` or the version: release-please does both from commit messages.
 5. Record significant architectural decisions as an ADR in [docs/adr/](docs/adr/) (Status,
    Context, Decision, Alternatives Considered, Consequences).
 
-The current milestone and active work are tracked in [docs/status.md](docs/status.md) and
-[docs/roadmap.md](docs/roadmap.md). Completed tickets through v1.4.0 (formerly `DT-0901`-`DT-1118`
+Active work and known issues are tracked in [docs/status.md](docs/status.md), plans in
+[docs/roadmap.md](docs/roadmap.md), and shipped work in [CHANGELOG.md](CHANGELOG.md). Completed tickets through v1.4.0 (formerly `DT-0901`-`DT-1118`
 in `docs/tickets/`) are recorded as closed GitHub Issues.
 
 ## Architecture
@@ -85,6 +87,12 @@ and [docs/ml-classification.md](docs/ml-classification.md).
   cloud services, and don't log image contents, credentials, or unnecessary personal metadata.
 - One logical change per commit; commit messages describe intent (`feat(review): ...`,
   `fix(api): ...`), not vague descriptions like "fix stuff".
+- Pull request titles must be Conventional Commits. They decide the next release version: `feat`
+  is minor, `fix` is patch, and `!` is major. Use `!` when upgrading needs manual action. See
+  [docs/specs/release-and-image-publishing.md](docs/specs/release-and-image-publishing.md).
+- When `models.py` changes the schema, add a migration and increase `SCHEMA_VERSION` in
+  `database.py`. See [docs/specs/safe-upgrades.md](docs/specs/safe-upgrades.md).
+- A new API route requires sign-in by default. Only add to `PUBLIC_PATHS` deliberately.
 
 ## UI conventions
 
@@ -128,6 +136,8 @@ and the frontend at `http://localhost:5173` (`cd ui && npm run dev`, proxies `/a
 
 - [docs/project-overview.md](docs/project-overview.md) — purpose, vision, design principles, stack.
 - [docs/roadmap.md](docs/roadmap.md) / [docs/status.md](docs/status.md) — planning and current state.
+- [CHANGELOG.md](CHANGELOG.md) — shipped work, generated. Older history is in
+  [docs/archive/](docs/archive/).
 - [docs/development-workflow.md](docs/development-workflow.md) — idea → spec → ticket → implementation → tests → docs → commit → release.
 - [docs/deployment.md](docs/deployment.md) — Docker Compose, Traefik, nginx, scheduler operation.
 - [docs/immich-api-key-permissions.md](docs/immich-api-key-permissions.md) — exact Immich API key

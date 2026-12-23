@@ -7,6 +7,13 @@ from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
 
+#: How many automatic pre-upgrade backups to keep.
+PRE_UPGRADE_BACKUPS_KEPT = 3
+
+#: SQLite finds these by name. The write-ahead log can hold committed changes that aren't in
+#: the main file yet, for example after the container was killed.
+_COMPANION_SUFFIXES = ("-wal", "-shm")
+
 
 @dataclass(frozen=True)
 class BackupResult:
@@ -24,14 +31,27 @@ class BackupService:
         self.db_path = state_dir / "state.db"
         self.backup_dir = state_dir / "backups"
 
-    def create_backup(self) -> BackupResult:
+    def create_pre_upgrade_backup(self) -> BackupResult:
+        """
+        Back up before a schema upgrade, keeping the newest few of these. Backups an operator
+        made are named differently and are never pruned.
+        """
+        result = self.create_backup(prefix="pre-upgrade")
+
+        backups = sorted(self.backup_dir.glob("pre-upgrade-*.db"))
+        for old in backups[:-PRE_UPGRADE_BACKUPS_KEPT]:
+            old.unlink(missing_ok=True)
+
+        return result
+
+    def create_backup(self, *, prefix: str = "state") -> BackupResult:
         if not self.db_path.exists():
             raise BackupError(f"Source database not found: {self.db_path}")
 
         self.backup_dir.mkdir(parents=True, exist_ok=True)
 
         ts = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-        dest = self.backup_dir / f"state-{ts}.db"
+        dest = self.backup_dir / f"{prefix}-{ts}.db"
 
         if dest.exists():
             raise BackupError(f"Backup already exists: {dest}")
@@ -96,7 +116,7 @@ class BackupService:
             rollback = self.backup_dir / f"rollback-{ts}.db"
             if rollback.exists() and not allow_overwrite:
                 raise BackupError(f"Rollback path already exists: {rollback}")
-            self.db_path.rename(rollback)
+            _move_database(self.db_path, rollback)
 
         try:
             src = sqlite3.connect(f"file:{backup_path}?mode=ro", uri=True)
@@ -109,7 +129,24 @@ class BackupService:
         except sqlite3.Error as exc:
             # Roll forward: put the original back
             if rollback and rollback.exists():
-                rollback.rename(self.db_path)
+                _move_database(rollback, self.db_path)
             raise BackupError(f"Restore failed: {exc}") from exc
 
         return rollback or self.db_path
+
+
+def _move_database(source: Path, destination: Path) -> None:
+    """
+    Move a SQLite file together with its write-ahead log, so the moved copy is complete and no
+    stale log is left behind for the file that replaces it.
+    """
+    source.rename(destination)
+
+    for suffix in _COMPANION_SUFFIXES:
+        companion = source.with_name(source.name + suffix)
+        target = destination.with_name(destination.name + suffix)
+
+        if companion.exists():
+            companion.rename(target)
+        else:
+            target.unlink(missing_ok=True)

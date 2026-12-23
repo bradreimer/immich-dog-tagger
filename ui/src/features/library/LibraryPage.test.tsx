@@ -10,6 +10,7 @@ vi.mock("@/lib/api", () => ({
   getLibrary: vi.fn(),
   getDogs: vi.fn(),
   getSettings: vi.fn(),
+  tagPhotos: vi.fn(),
 }));
 
 const HERMANN: Dog = { id: 1, name: "Hermann", species: "dog", active: true };
@@ -351,5 +352,100 @@ describe("LibraryPage Review bridge", () => {
 
     await waitFor(() => expect(lastLibraryQuery().alsoIdentities).toEqual([]));
     expect(new URLSearchParams(window.location.search).getAll("identity")).toEqual(["Hermann"]);
+  });
+
+  describe("batch tagging", () => {
+    async function startSelecting() {
+      mockLibrary(5);
+      render(<LibraryPage onNavigate={vi.fn()} />);
+      await screen.findAllByLabelText("View details for Hermann");
+      fireEvent.click(screen.getByRole("button", { name: "Select photos" }));
+
+      return screen.getAllByLabelText("Select Hermann");
+    }
+
+    function choosePet(name: string) {
+      const picker = screen.getByLabelText("Set selected photos to");
+      const option = screen.getByRole<HTMLOptionElement>("option", { name });
+      fireEvent.change(picker, { target: { value: option.value } });
+      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+    }
+
+    it("tags the selected photos, reports what was skipped, and reloads", async () => {
+      vi.mocked(api.tagPhotos).mockResolvedValue({
+        identity: "Mina",
+        applied: 1,
+        skipped: 1,
+        skips: [{ classification_id: 3, reason: "species-mismatch" }],
+      });
+      const photos = await startSelecting();
+      const loads = vi.mocked(api.getLibrary).mock.calls.length;
+
+      fireEvent.click(photos[0]);
+      fireEvent.click(photos[1]);
+      fireEvent.click(photos[2]);
+      fireEvent.click(photos[1]);
+      expect(screen.getByText("2 selected")).toBeInTheDocument();
+      choosePet("Mina");
+
+      expect(await screen.findByRole("status")).toHaveTextContent(
+        "Set 1 photo to Mina. Skipped 1 photo: 1 a different species.",
+      );
+      expect(api.tagPhotos).toHaveBeenCalledWith(MINA, [1, 3]);
+      expect(vi.mocked(api.getLibrary).mock.calls.length).toBe(loads + 1);
+      expect(screen.getByText("0 selected")).toBeInTheDocument();
+    });
+
+    it("can set photos to Unknown", async () => {
+      vi.mocked(api.tagPhotos).mockResolvedValue({
+        identity: null,
+        applied: 5,
+        skipped: 0,
+        skips: [],
+      });
+      await startSelecting();
+
+      fireEvent.click(screen.getByRole("button", { name: "Select page" }));
+      choosePet("Unknown (remove pet)");
+
+      expect(await screen.findByRole("status")).toHaveTextContent("Set 5 photos to Unknown.");
+      expect(api.tagPhotos).toHaveBeenCalledWith(null, [1, 2, 3, 4, 5]);
+    });
+
+    it("selects a range with Shift+click", async () => {
+      const photos = await startSelecting();
+
+      fireEvent.click(photos[3]);
+      fireEvent.click(photos[1], { shiftKey: true });
+
+      expect(photos.map((photo) => photo.getAttribute("aria-pressed"))).toEqual([
+        "false",
+        "true",
+        "true",
+        "true",
+        "false",
+      ]);
+    });
+
+    it("keeps the selection and explains when the change fails", async () => {
+      vi.mocked(api.tagPhotos).mockRejectedValue(new Error("Couldn't update the selected photos"));
+      const photos = await startSelecting();
+
+      fireEvent.click(photos[0]);
+      choosePet("Hermann");
+
+      expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't update");
+      expect(screen.getByText("1 selected")).toBeInTheDocument();
+    });
+
+    it("leaves selection mode with Escape", async () => {
+      const photos = await startSelecting();
+      fireEvent.click(photos[0]);
+
+      fireEvent.keyDown(window, { key: "Escape" });
+
+      expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+      expect(screen.getAllByLabelText("View details for Hermann")).toHaveLength(5);
+    });
   });
 });

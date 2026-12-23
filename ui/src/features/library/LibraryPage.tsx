@@ -1,11 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import { IconArrowLeft, IconArrowRight, IconRefresh } from "@tabler/icons-react";
-import { getDogs, getLibrary, getSettings } from "@/lib/api";
+import { IconArrowLeft, IconArrowRight, IconRefresh, IconSquareCheck } from "@tabler/icons-react";
+import { getDogs, getLibrary, getSettings, tagPhotos } from "@/lib/api";
 import type { LibraryQuery } from "@/lib/api";
 import type { Dog } from "@/types/dogs";
 import type { LibraryEntry, LibrarySort } from "@/types/library";
 import { Button } from "@/components/ui/button";
+import { describeBatchResult } from "./batchSummary";
+import { LibraryBatchBar } from "./components/LibraryBatchBar";
 import { LibraryDetailsPanel } from "./components/LibraryDetailsPanel";
 import {
   LibraryFilters,
@@ -43,6 +45,14 @@ export function LibraryPage({ onNavigate }: Props) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
+
+  // Batch tagging (issue #437): choosing several photos replaces opening one.
+  const [selecting, setSelecting] = useState(false);
+  const [batchIds, setBatchIds] = useState<ReadonlySet<number>>(new Set());
+  const [applying, setApplying] = useState(false);
+  const [batchMessage, setBatchMessage] = useState<string | null>(null);
+  const [batchError, setBatchError] = useState<string | null>(null);
+  const rangeAnchor = useRef<number | null>(null);
 
   useEffect(() => {
     getDogs({ includeInactive: false })
@@ -143,6 +153,12 @@ export function LibraryPage({ onNavigate }: Props) {
     try {
       const page = await getLibrary(query);
 
+      // Batch tagging can move every photo on the last page out of the current filter.
+      if (page.items.length === 0 && page.total > 0 && offset > 0) {
+        setOffset(Math.floor((page.total - 1) / PAGE_SIZE) * PAGE_SIZE);
+        return;
+      }
+
       setEntries(page.items);
       setTotal(page.total);
     } catch (err) {
@@ -181,6 +197,8 @@ export function LibraryPage({ onNavigate }: Props) {
     }
 
     setSelectedId(null);
+    setBatchIds(new Set());
+    rangeAnchor.current = null;
   }, [identity, alsoIdentities, species, reviewedFilter, capturedAfter, capturedBefore, sort, offset]);
 
   // Keep the URL in sync with the current filters so a refresh (or a
@@ -199,6 +217,75 @@ export function LibraryPage({ onNavigate }: Props) {
     });
   }, [species, identity, alsoIdentities, reviewedFilter, capturedAfter, capturedBefore, sort, offset]);
 
+  const startSelecting = () => {
+    setSelecting(true);
+    setSelectedId(null);
+    setBatchMessage(null);
+    setBatchError(null);
+  };
+
+  const stopSelecting = useCallback(() => {
+    setSelecting(false);
+    setBatchIds(new Set());
+    rangeAnchor.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (!selecting || applying) {
+      return;
+    }
+
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        stopSelecting();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [selecting, applying, stopSelecting]);
+
+  // Shift+click extends from the last photo clicked, as in most photo libraries.
+  const toggleBatch = (index: number, extend: boolean) => {
+    const ids = entries.map((entry) => entry.item.classification_id);
+    const anchor = extend ? rangeAnchor.current : null;
+
+    setBatchIds((current) => {
+      const next = new Set(current);
+
+      if (anchor !== null) {
+        for (const id of ids.slice(Math.min(anchor, index), Math.max(anchor, index) + 1)) {
+          next.add(id);
+        }
+      } else if (!next.delete(ids[index])) {
+        next.add(ids[index]);
+      }
+
+      return next;
+    });
+    rangeAnchor.current = index;
+  };
+
+  const applyBatch = async (pet: Dog | null) => {
+    setApplying(true);
+    setBatchMessage(null);
+    setBatchError(null);
+
+    try {
+      const result = await tagPhotos(pet, [...batchIds]);
+      setBatchMessage(describeBatchResult(result));
+      setBatchIds(new Set());
+      rangeAnchor.current = null;
+    } catch (err) {
+      setBatchError(err instanceof Error ? err.message : "Couldn't update the selected photos");
+    } finally {
+      setApplying(false);
+    }
+
+    // Also after a failure, because photos are saved in groups and some may have changed.
+    await load();
+  };
+
   const selectedEntry =
     entries.find((entry) => entry.item.classification_id === selectedId) ?? null;
 
@@ -207,12 +294,21 @@ export function LibraryPage({ onNavigate }: Props) {
 
   return (
     <div className="mx-auto max-w-7xl space-y-6">
-      <header className="space-y-2">
-        <h1 className="text-3xl font-semibold tracking-tight">Library</h1>
-        <p className="text-muted-foreground">
-          Every classified photo, reviewed and unreviewed alike. Select one to see its
-          details and fix it.
-        </p>
+      <header className="flex flex-wrap items-end justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="text-3xl font-semibold tracking-tight">Library</h1>
+          <p className="text-muted-foreground">
+            Every classified photo, reviewed and unreviewed alike. Select one to see its
+            details and fix it, or select several to change their pet together.
+          </p>
+        </div>
+
+        {!selecting && (
+          <Button variant="outline" onClick={startSelecting} disabled={entries.length === 0}>
+            <IconSquareCheck className="h-4 w-4" aria-hidden="true" />
+            Select photos
+          </Button>
+        )}
       </header>
 
       <LibraryFilters
@@ -236,6 +332,33 @@ export function LibraryPage({ onNavigate }: Props) {
         onSortChange={setSort}
         onReviewThese={reviewThese ? () => onNavigate(reviewThese) : undefined}
       />
+
+      {selecting && (
+        <LibraryBatchBar
+          selectedCount={batchIds.size}
+          pageCount={entries.length}
+          dogs={dogs}
+          applying={applying}
+          onSelectAll={() =>
+            setBatchIds(new Set(entries.map((entry) => entry.item.classification_id)))
+          }
+          onClear={() => setBatchIds(new Set())}
+          onApply={applyBatch}
+          onDone={stopSelecting}
+        />
+      )}
+
+      {batchMessage && (
+        <p role="status" className="text-sm">
+          {batchMessage}
+        </p>
+      )}
+
+      {batchError && (
+        <p role="alert" className="text-sm text-destructive">
+          {batchError}
+        </p>
+      )}
 
       {error && (
         <div className="space-y-3">
@@ -261,14 +384,21 @@ export function LibraryPage({ onNavigate }: Props) {
         <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
           <div className="space-y-4">
             <div className="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
-              {entries.map((entry) => (
-                <LibraryThumbnail
-                  key={entry.item.classification_id}
-                  entry={entry}
-                  selected={entry.item.classification_id === selectedId}
-                  onSelect={() => setSelectedId(entry.item.classification_id)}
-                />
-              ))}
+              {entries.map((entry, index) => {
+                const id = entry.item.classification_id;
+
+                return (
+                  <LibraryThumbnail
+                    key={id}
+                    entry={entry}
+                    selecting={selecting}
+                    selected={selecting ? batchIds.has(id) : id === selectedId}
+                    onSelect={(event) =>
+                      selecting ? toggleBatch(index, event.shiftKey) : setSelectedId(id)
+                    }
+                  />
+                );
+              })}
             </div>
 
             <div className="flex items-center justify-between text-sm text-muted-foreground">

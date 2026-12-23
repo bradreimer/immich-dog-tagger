@@ -130,6 +130,9 @@ history and learned examples cannot. Treat it accordingly:
 
 - **Back up**: `immich-dog-tagger backup` creates a consistent SQLite backup
   and reports its path, size, and timestamp.
+- **Automatic backup before upgrades**: a release that changes the database schema
+  backs it up first. See
+  [Rolling back](deployment.md#rolling-back).
 - **Validate**: `immich-dog-tagger validate-backup <path>` confirms a backup
   file is a readable, valid SQLite database before you trust it.
 - **Restore**: `immich-dog-tagger restore <path>` replaces the active database

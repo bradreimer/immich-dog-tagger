@@ -1,5 +1,5 @@
-from immich_dog_tagger import __version__
+from immich_dog_tagger.version import get_version
 
 
-def test_package_imports():
-    assert __version__ == "0.1.0"
+def test_package_reports_a_version():
+    assert get_version()

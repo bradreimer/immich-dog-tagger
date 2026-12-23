@@ -2,23 +2,81 @@
 Database initialization and access.
 """
 
+import logging
+import sqlite3
 from pathlib import Path
 
 from sqlalchemy import create_engine, event, inspect
 
 from .embedder import LEGACY_OPENCLIP_MODEL_ID
 from .models import Base
+from .services.backup import BackupService
+
+logger = logging.getLogger(__name__)
+
+#: Version of the `state.db` layout, stored in SQLite's `user_version`. Increase it whenever
+#: `models.py` changes the schema or a migration below changes stored data, so existing
+#: databases are backed up before they're upgraded and older releases refuse to open them.
+#: `tests/test_schema_version.py` fails if the schema changes and this doesn't.
+SCHEMA_VERSION = 1
+
+
+class SchemaTooNewError(Exception):
+    """
+    `state.db` was last opened by a newer release, whose data this one may misread or damage.
+    """
+
+
+def _prepare_for_upgrade(state_dir: Path) -> None:
+    """
+    Check an existing `state.db` before anything writes to it.
+
+    Raises :class:`SchemaTooNewError` if a newer release created it. If this release is about to
+    upgrade it, backs it up first; a failed backup propagates and stops the upgrade, because
+    migrations have no way back other than that copy.
+    """
+    database_path = state_dir / "state.db"
+
+    if not database_path.exists() or database_path.stat().st_size == 0:
+        return
+
+    connection = sqlite3.connect(database_path, timeout=30)
+    try:
+        found = connection.execute("PRAGMA user_version").fetchone()[0]
+        has_tables = connection.execute(
+            "SELECT EXISTS (SELECT 1 FROM sqlite_master WHERE type = 'table')"
+        ).fetchone()[0]
+    finally:
+        connection.close()
+
+    if found > SCHEMA_VERSION:
+        raise SchemaTooNewError(
+            f"{database_path} uses schema version {found}, but this release only supports up to "
+            f"{SCHEMA_VERSION}. Run the newer release again, or restore a backup made before "
+            'the upgrade. See "Rolling back" in docs/deployment.md.'
+        )
+
+    if found < SCHEMA_VERSION and has_tables:
+        backup = BackupService(state_dir).create_pre_upgrade_backup()
+        logger.info(
+            "Upgrading state.db from schema version %d to %d. Backup: %s",
+            found,
+            SCHEMA_VERSION,
+            backup.path,
+        )
 
 
 def create_database(state_dir: Path):
     """
-    Create or open the application database.
+    Create or open the application database, upgrading its schema if needed.
     """
 
     state_dir.mkdir(
         parents=True,
         exist_ok=True,
     )
+
+    _prepare_for_upgrade(state_dir)
 
     database_path = state_dir / "state.db"
 
@@ -83,8 +141,18 @@ def create_database(state_dir: Path):
     _ensure_pipeline_job_full_scan_column(engine)
     _cleanup_dangling_pet_occurrences(engine)
     _disable_learn_schedules(engine)
+    _record_schema_version(engine)
 
     return engine
+
+
+def _record_schema_version(engine) -> None:
+    """
+    Runs last, so an interrupted upgrade is backed up and retried on the next start.
+    """
+    with engine.begin() as connection:
+        if connection.exec_driver_sql("PRAGMA user_version").scalar() != SCHEMA_VERSION:
+            connection.exec_driver_sql(f"PRAGMA user_version = {SCHEMA_VERSION}")
 
 
 def _ensure_identity_activation_column(engine) -> None:

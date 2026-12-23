@@ -923,3 +923,31 @@ def test_library_repeated_identity_param_is_an_and_query(api_client, engine):
     assert response.status_code == 200
     assert response.json()["total"] == 2
     assert api_client.get("/library", params={"identity": "Fibs"}).json()["total"] == 2
+
+
+def test_tag_endpoint_sets_and_removes_the_pet(api_client, engine):
+    with Session(engine) as session:
+        classification_ids = _seed_pet_with_candidates(session)
+        session.add(Identity(name="Otto", species=Species.DOG))
+        session.commit()
+
+    def tag(**body):
+        return api_client.post(
+            "/library/tag", json={"classification_ids": classification_ids, **body}
+        )
+
+    tagged = tag(identity="Otto", species="dog")
+    assert tagged.status_code == 200
+    assert tagged.json() == {
+        "identity": "Otto",
+        "applied": 3,
+        "skipped": 0,
+        "skips": [],
+    }
+
+    # These are reviewed now, which the Library allows changing again.
+    removed = tag(identity=None)
+    assert (removed.json()["identity"], removed.json()["applied"]) == (None, 3)
+
+    assert tag(identity="Nobody", species="dog").status_code == 400
+    assert tag(identity="Otto").status_code == 400

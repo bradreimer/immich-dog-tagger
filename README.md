@@ -77,11 +77,11 @@ instance with an API key ([exact permissions needed](docs/immich-api-key-permiss
 recommended, CPU works but is slower.
 
 ```bash
-# 1. Grab the compose file and env template
-curl -O https://raw.githubusercontent.com/bradreimer/immich-dog-tagger/main/docker-compose.yml
-curl -O https://raw.githubusercontent.com/bradreimer/immich-dog-tagger/main/.env.example
-mv .env.example .env
+# 1. Grab the compose file and env template from the latest release
+curl -LO https://github.com/bradreimer/immich-dog-tagger/releases/latest/download/docker-compose.yml
+curl -L -o .env https://github.com/bradreimer/immich-dog-tagger/releases/latest/download/example.env
 # edit .env: set IMMICH_URL and IMMICH_API_KEY
+# (recommended: set APP_PASSWORD to require sign-in)
 # (also set IMMICH_EXTERNAL_URL if your browser reaches Immich at a different address)
 # (multiple Immich accounts, or prefer JSON? see docs/deployment.md "JSON config file")
 
@@ -111,8 +111,11 @@ in Overview, repeat until the queue is mostly empty. Then publish what you're co
 docker compose exec dog-tagger immich-dog-tagger sync
 ```
 
-Images are published to `ghcr.io/bradreimer/immich-dog-tagger` on every push to `main`, tagged
-`latest`. If `docker compose pull` fails with `unauthorized`, the package is set to private —
+Images are published to `ghcr.io/bradreimer/immich-dog-tagger` with
+[semantic version](https://semver.org/) tags, so you can follow `latest`, pin a version, or let a
+tool such as Renovate propose upgrades. See
+[choosing a version](docs/deployment.md#choosing-a-version) and the
+[release notes](https://github.com/bradreimer/immich-dog-tagger/releases). If `docker compose pull` fails with `unauthorized`, the package is set to private —
 either make it public in the repo's GitHub Packages settings, or run
 `docker login ghcr.io` first with a token that has `read:packages`.
 
@@ -153,8 +156,9 @@ Open `http://localhost:5173` for the dev UI (proxies `/api` to the backend on po
 Solo-maintained, in daily use on the maintainer's own library, not a finished product. Before you
 rely on it:
 
-- **No authentication on the API or UI.** Run it on a trusted network behind your own reverse
-  proxy — don't expose it to the internet.
+- **Anyone who can reach it can use it, unless you set a password.** Set `APP_PASSWORD` to
+  [require sign-in](docs/deployment.md#requiring-a-password). Even then, keep it on a trusted
+  network behind your own reverse proxy — don't expose it to the internet.
 - **Confidence is a similarity score, not a calibrated probability.** See
   [docs/ml-classification.md](docs/ml-classification.md).
 - **Validated at synthetic scale, not on a real 30,000-photo library yet.** It's built to handle
@@ -162,7 +166,8 @@ rely on it:
 - **One pipeline or Reclassify job runs at a time**, by design.
 
 See [docs/status.md](docs/status.md) for what's actively in progress and
-[docs/roadmap.md](docs/roadmap.md) for release history.
+[docs/roadmap.md](docs/roadmap.md) for what's planned. Past releases are in the
+[changelog](CHANGELOG.md).
 
 ## Documentation
 

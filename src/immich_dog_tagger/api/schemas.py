@@ -424,6 +424,18 @@ class ClusterMoveRequest(BaseModel):
     classification_ids: list[int] = Field(min_length=1)
 
 
+class LibraryTagRequest(BaseModel):
+    """
+    Set the pet in each photo the owner selected in the Library (issue #437). A null
+    `identity` sets them to Unknown; otherwise `species` is required, since a dog and a cat
+    can share a name.
+    """
+
+    identity: str | None
+    species: Species | None = None
+    classification_ids: list[int] = Field(min_length=1)
+
+
 class ClusterRejectionRequest(BaseModel):
     """
     Same shape as an approval (issue #144): the owner's explicit selection,
@@ -441,7 +453,7 @@ class ApprovalSkipResponse(BaseModel):
 
 
 class ClusterApprovalResponse(BaseModel):
-    identity: str
+    identity: str | None
     applied: int
     skipped: int
     skips: list[ApprovalSkipResponse]
@@ -1075,3 +1087,13 @@ class AssetRepairResponse(BaseModel):
             state=result.state,
             city=result.city,
         )
+
+
+class SignInRequest(BaseModel):
+    password: str = Field(max_length=1024)
+
+
+class AuthStatusResponse(BaseModel):
+    #: False when no password is configured, in which case everyone counts as signed in.
+    required: bool
+    signed_in: bool

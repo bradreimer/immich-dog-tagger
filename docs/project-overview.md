@@ -26,7 +26,8 @@ machine it runs on.
 
 Past the experimentation stage: the detection pipeline, the state database, the review API, the
 browser review workflow, and the active-learning loop are all built and in use. See
-[docs/status.md](status.md) for what's shipped and what's next.
+[docs/status.md](status.md) for what's in progress and the [changelog](../CHANGELOG.md) for what's
+shipped.
 
 ## Design principles
 

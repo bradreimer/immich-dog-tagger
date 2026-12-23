@@ -1,5 +1,8 @@
 # Feature PR Minor Version Bump
 
+> **Superseded** by [release-and-image-publishing.md](release-and-image-publishing.md). The script
+> and CI check described here no longer exist.
+
 ## Purpose
 
 The app's displayed version (`immich_dog_tagger.version.get_version()`, surfaced in the sidebar
@@ -33,7 +36,7 @@ memory.
   `CONTRIBUTING.md`, it must first be split into a `user-story`/`bug` issue).
 - Major or patch version semantics, changelog generation, or release-tag automation --
   out of scope; see
-  [docs/specs/deployment-release-automation.md](deployment-release-automation.md) for the
+  [docs/specs/release-and-image-publishing.md](release-and-image-publishing.md) for the
   broader release process.
 - Enforcing the bump for PRs that don't close any issue (direct small fixes/docs, per
   `CONTRIBUTING.md`'s "Before you start").
