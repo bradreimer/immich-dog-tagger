@@ -6,3 +6,15 @@ ignore:
     package:
       name: zlib
       type: apk
+
+  # Both flaws are in audio and video filters driven by runtime filter commands. The FFmpeg copy
+  # comes with opencv-python, which YOLO needs. The app only gives YOLO decoded photos, and never
+  # opens video. Remove these once opencv-python bundles FFmpeg 9.1.
+  - vulnerability: CVE-2026-135736
+    package:
+      name: ffmpeg
+      type: binary
+  - vulnerability: CVE-2026-135743
+    package:
+      name: ffmpeg
+      type: binary
