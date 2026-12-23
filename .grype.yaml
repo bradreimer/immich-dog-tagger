@@ -1,0 +1,8 @@
+# Read by the image scan in .github/workflows. Each entry needs a reason it doesn't apply.
+ignore:
+  # The flaw is in contrib/infback9, which GDAL compiles in and Alpine's zlib package doesn't:
+  # libz.so.1 has no inflateBack9 symbols. Remove this once the scan stops reporting it.
+  - vulnerability: CVE-2026-4738
+    package:
+      name: zlib
+      type: apk

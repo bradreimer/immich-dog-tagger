@@ -90,7 +90,7 @@ jobs:
       - name: Test
         run: npm test
 
-  # Catches a broken Dockerfile before it reaches `main`. On `main` the publish workflow builds
+  # Catches a broken Dockerfile or a vulnerable base image before it reaches `main`. On `main` the publish workflow builds
   # the same images, so there's nothing to repeat there.
   image-build:
     name: Image build (${{ matrix.name }})
@@ -98,6 +98,8 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     strategy:
+      # Report problems in both images, not only in whichever fails first.
+      fail-fast: false
       matrix:
         include:
           - name: backend
@@ -116,5 +118,16 @@ jobs:
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
           context: ${{ matrix.context }}
-          outputs: type=cacheonly
+          load: true
+          tags: scan-target:${{ matrix.name }}
           cache-from: type=gha,scope=${{ matrix.name }}
+
+      # The publish workflow runs the same scan. It loads the exceptions in .grype.yaml.
+      - name: Scan for critical vulnerabilities that have a fix
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          image: scan-target:${{ matrix.name }}
+          fail-build: true
+          only-fixed: true
+          severity-cutoff: critical
+          output-format: table

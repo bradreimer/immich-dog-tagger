@@ -58,7 +58,8 @@ passed the checks.
 
 - Both images are built from lockfiles, on base images pinned by digest.
 - Images are pushed by digest, scanned, and only then tagged. A critical vulnerability that
-  already has a fix blocks tagging.
+  already has a fix blocks tagging. Pull requests run the same scan, so problems show up before
+  merging. An alert that doesn't apply can be ignored in `.grype.yaml`, with the reason.
 - Every image has an SBOM and a signed provenance attestation.
 - Both containers run as a non-root user. A deployment whose compose file still overrides the
   backend entrypoint keeps running as root, exactly as before, until it adopts the new file.

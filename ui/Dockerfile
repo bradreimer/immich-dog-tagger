@@ -11,9 +11,14 @@ COPY . .
 RUN npm run build
 
 
-# Runs as a non-root user. Docker lets it bind port 80 (since Engine 20.10), so deployments that
-# route to port 80 keep working.
-FROM nginxinc/nginx-unprivileged:stable-alpine@sha256:f5116ed4606f3eb015dd4a8e28cb9b351476dc0ad4bc6e9f93b19cec130cdf03
+# The official image is patched sooner than nginx-unprivileged, and the slim variant leaves out
+# curl and other tools the app doesn't need.
+FROM nginx:stable-alpine-slim@sha256:2192246648c6f5e77d39051cc572201eca0eb006a4bad0347eeab4768415b682
+
+# Let nginx run without root. It keeps port 80, which Docker lets any user bind since Engine 20.10,
+# so deployments that route to port 80 keep working.
+RUN sed -i -e '/^user /d' -e 's#^pid .*#pid /tmp/nginx.pid;#' /etc/nginx/nginx.conf \
+ && chown -R nginx:nginx /var/cache/nginx
 
 COPY --from=build /app/dist /usr/share/nginx/html
 
@@ -22,3 +27,5 @@ COPY LICENSE /usr/share/licenses/immich-dog-tagger/LICENSE
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 EXPOSE 80
+
+USER nginx
