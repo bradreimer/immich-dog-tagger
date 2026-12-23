@@ -1,6 +1,8 @@
 services:
   dog-tagger:
-    image: ghcr.io/bradreimer/immich-dog-tagger:latest
+    # DOG_TAGGER_VERSION picks the release for both images, e.g. 1.58.0. See docs/deployment.md
+    # "Choosing a version".
+    image: ghcr.io/bradreimer/immich-dog-tagger:${DOG_TAGGER_VERSION:-latest}
     pull_policy: always
     container_name: immich-dog-tagger
     restart: unless-stopped
@@ -22,6 +24,9 @@ services:
       - HF_HOME=/app/models/huggingface
       - LOOK_HARDER_MODEL=${LOOK_HARDER_MODEL:-IDEA-Research/grounding-dino-base}
       - CROP_PADDING=${CROP_PADDING:-0.15}
+      # The server runs as this user and takes ownership of the directories mounted below.
+      - PUID=${PUID:-1000}
+      - PGID=${PGID:-1000}
 
     volumes:
       - ${HOST_STATE_DIR:-./data/state}:/app/state
@@ -36,16 +41,6 @@ services:
     ports:
       - "8000:8000"
 
-    entrypoint: ["uvicorn"]
-    command:
-      [
-        "immich_dog_tagger.api.app:app",
-        "--host",
-        "0.0.0.0",
-        "--port",
-        "8000",
-      ]
-
     healthcheck:
       test:
         [
@@ -57,6 +52,7 @@ services:
       interval: 30s
       timeout: 5s
       retries: 3
+      start_period: 60s
 
     # Have an NVIDIA GPU with the nvidia-container-toolkit installed? Uncomment to use it
     # (CPU works fine without this, just slower on detect/classify):
@@ -70,7 +66,7 @@ services:
     #             - gpu
 
   dog-tagger-ui:
-    image: ghcr.io/bradreimer/immich-dog-tagger-ui:latest
+    image: ghcr.io/bradreimer/immich-dog-tagger-ui:${DOG_TAGGER_VERSION:-latest}
     pull_policy: always
     container_name: immich-dog-tagger-ui
     restart: unless-stopped
