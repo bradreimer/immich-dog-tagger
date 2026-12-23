@@ -16,7 +16,8 @@
 ## Implementation expectations
 - Prefer small, focused changes with tests.
 - Link changes back to the relevant ticket or spec in commit messages and summaries when possible.
-- Update docs/status.md and the relevant spec/ticket when progress changes.
+- Update the relevant spec/ticket when progress changes, and docs/status.md when work in progress or a known issue changes. release-please updates CHANGELOG.md and the version; don't edit them.
+- Write pull request titles as Conventional Commits, because they decide the release version.
 
 ## Validation
 - Run the relevant tests before considering work complete.

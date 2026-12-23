@@ -1,0 +1,58 @@
+version: 2
+
+updates:
+  - package-ecosystem: uv
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      # Kept apart because an update can change detections or embeddings, which tests can't judge.
+      machine-learning:
+        patterns: [open-clip-torch, torch, torchvision, transformers, ultralytics]
+      python:
+        patterns: ["*"]
+        exclude-patterns: [open-clip-torch, torch, torchvision, transformers, ultralytics]
+        update-types: [minor, patch]
+
+  - package-ecosystem: npm
+    directory: /ui
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      prefix-development: chore
+      include: scope
+    groups:
+      ui:
+        patterns: ["*"]
+        update-types: [minor, patch]
+
+  - package-ecosystem: docker
+    directories: [/, /ui]
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: fix
+      include: scope
+    groups:
+      base-images:
+        patterns: ["*"]
+    ignore:
+      # pyproject.toml supports one Python minor version, so this needs a deliberate change.
+      - dependency-name: python
+        update-types: [version-update:semver-major, version-update:semver-minor]
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions:
+        patterns: ["*"]

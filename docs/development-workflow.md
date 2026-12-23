@@ -12,7 +12,7 @@ Idea → spec → ticket → implementation → tests → documentation update �
   Story" (`.github/ISSUE_TEMPLATE/user_story.md`), "Bug Report"
   (`.github/ISSUE_TEMPLATE/bug_report.md`), or "Feature Request"
   (`.github/ISSUE_TEMPLATE/feature_request.md`) for an idea that isn't scoped yet.
-- Update [docs/status.md](status.md) if this changes the current milestone or priorities.
+- Update [docs/status.md](status.md) if this changes work in progress or a known issue.
 
 ## Commits
 
@@ -60,6 +60,8 @@ To choose a different version, merge a commit with a `Release-As: X.Y.Z` footer.
 
 - Settings > Actions > General: allow GitHub Actions to create and approve pull requests.
 - Settings > General: allow squash merging only, and use the pull request title for the commit.
+- Settings > Advanced Security: turn on private vulnerability reporting, which
+  [SECURITY.md](../SECURITY.md) links to, and Dependabot alerts and security updates.
 - Settings > Rules: require the `PR title` and `Image build` checks on `main`, along with
   `Python checks`, `Upgrade check`, and `UI checks`.
 - Recommended: create a GitHub App with read and write access to contents, issues, and pull

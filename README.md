@@ -166,7 +166,8 @@ rely on it:
 - **One pipeline or Reclassify job runs at a time**, by design.
 
 See [docs/status.md](docs/status.md) for what's actively in progress and
-[docs/roadmap.md](docs/roadmap.md) for release history.
+[docs/roadmap.md](docs/roadmap.md) for what's planned. Past releases are in the
+[changelog](CHANGELOG.md).
 
 ## Documentation
 

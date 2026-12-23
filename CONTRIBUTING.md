@@ -8,6 +8,8 @@ This is a hobby project maintained by one person, not a team. Bug reports, docum
 UI polish, tests, and small improvements are all useful — you don't need ML or Immich expertise
 to help.
 
+By taking part, you agree to follow the [code of conduct](CODE_OF_CONDUCT.md).
+
 ## Before you start
 
 For larger changes — new features, database model changes, changes to classification or
@@ -194,6 +196,10 @@ CI checks the title, and the release version is worked out from it:
 
 Use `!` when someone has to change their deployment to upgrade, and explain what to do in a
 `BREAKING CHANGE:` footer. Don't edit the version or `CHANGELOG.md` yourself.
+
+## Reporting security problems
+
+Don't open a public issue. Follow [SECURITY.md](SECURITY.md) instead.
 
 ## Reporting bugs
 
