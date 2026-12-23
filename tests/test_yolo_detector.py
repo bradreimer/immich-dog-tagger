@@ -18,9 +18,11 @@ class FakeYOLO:
     def __init__(self, model_path: str):
         self.model_path = model_path
         self.sources: list = []
+        self.options: list[dict] = []
 
-    def predict(self, source, device=None, verbose=False):
+    def predict(self, source, **options):
         self.sources.append(source)
+        self.options.append(options)
 
         return []
 
@@ -138,3 +140,19 @@ def test_detect_forwards_expected_size_to_avoid_double_rotating_heic(
     (source,) = fake_yolo[0].sources
 
     assert source.size == raw_size
+
+
+def test_detection_thresholds_do_not_depend_on_ultralytics_defaults(
+    tmp_path: Path, fake_yolo
+):
+    """
+    Ultralytics 8.4.254 lowered its default `iou` from 0.7 to 0.5, which would
+    have merged dogs that sit close together without anything failing.
+    """
+    image_path = tmp_path / "photo.jpg"
+    Image.new("RGB", (100, 100)).save(image_path)
+
+    YOLODetector(tmp_path / "model.pt").detect(str(image_path))
+
+    (options,) = fake_yolo[0].options
+    assert (options["conf"], options["iou"], options["max_det"]) == (0.25, 0.7, 300)

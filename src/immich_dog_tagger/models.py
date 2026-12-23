@@ -430,7 +430,7 @@ class Detection(Base):
 
     label: Mapped[str]
 
-    confidence: Mapped[float]
+    confidence: Mapped[float] = mapped_column(Float)
 
     x1: Mapped[int]
     y1: Mapped[int]
