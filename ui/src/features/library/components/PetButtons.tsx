@@ -23,7 +23,7 @@ export function PetButtons({ label, dogs, disabled = false, current, onChoose }:
     <div
       role="group"
       aria-label={label}
-      className="-m-1 max-h-32 space-y-2 overflow-y-auto p-1 lg:max-h-[45vh]"
+      className="-m-1 max-h-48 space-y-2 overflow-y-auto p-1 lg:max-h-[45vh]"
     >
       {groups.map((group) => (
         <div key={group.label} className="space-y-1">
