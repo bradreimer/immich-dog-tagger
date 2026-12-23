@@ -1060,6 +1060,13 @@ class ClusterApprovalService:
                     skips.append(ApprovalSkip(classification_id, reason))
                     continue
 
+                if since_commit and self.correction_service.needs_inference(
+                    classification_id, identity
+                ):
+                    # Release the write lock before the embedding model runs.
+                    self.session.commit()
+                    since_commit = 0
+
                 self.correction_service.correct(
                     classification_id,
                     identity,

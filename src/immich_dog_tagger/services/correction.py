@@ -1,6 +1,7 @@
 import logging
 from pathlib import Path
 
+import numpy as np
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -48,6 +49,40 @@ class ClassificationCorrectionService:
         self.learner = learner
         self.classifier = classifier or IdentityClassifier(session)
 
+    def needs_inference(self, classification_id: int, identity: str | None) -> bool:
+        """
+        Whether `correct()` would run the embedding model for this photo. A bulk caller holding
+        uncommitted corrections must commit them first, or state.db's write lock is held for
+        as long as the model runs (issue #458).
+        """
+        classification = self.session.get(CropClassification, classification_id)
+
+        return (
+            classification is not None
+            and self._is_learnable(identity)
+            and self._stored_embedding(classification) is None
+        )
+
+    def _is_learnable(self, identity: str | None) -> bool:
+        return (
+            self.learner is not None and identity is not None and identity != "Unknown"
+        )
+
+    def _stored_embedding(
+        self, classification: CropClassification
+    ) -> np.ndarray | None:
+        """
+        The crop's own embedding, if the current model produced it. Vectors from different
+        models aren't comparable (ADR-010), so one from another model can't be learned from.
+        """
+        if (
+            classification.embedding is None
+            or classification.embedding_model != self.learner.embedder.MODEL_ID
+        ):
+            return None
+
+        return blob_to_embedding(classification.embedding)
+
     def correct(
         self,
         classification_id: int,
@@ -76,8 +111,9 @@ class ClassificationCorrectionService:
 
         original_identity = classification.identity
         crop_path = Path(classification.crop.path) if self.learner is not None else None
-        is_learnable = (
-            self.learner is not None and identity is not None and identity != "Unknown"
+        is_learnable = self._is_learnable(identity)
+        learn_embedding = (
+            self._stored_embedding(classification) if is_learnable else None
         )
 
         # Run embedding inference (if any) before any write touches the
@@ -87,10 +123,10 @@ class ClassificationCorrectionService:
         # however long inference takes, blocking every other writer in the
         # app (e.g. creating a new pipeline job) until it either finishes or
         # exhausts the busy_timeout (issue #234). Nothing here has written
-        # anything yet, so this only needs a read lock.
-        learn_embedding = (
-            self.learner.embedder.embed(crop_path) if is_learnable else None
-        )
+        # anything yet, so this only needs a read lock. A bulk caller has to
+        # commit its earlier corrections first -- see needs_inference().
+        if is_learnable and learn_embedding is None:
+            learn_embedding = self.learner.embedder.embed(crop_path)
 
         self.session.add(
             ReviewAction(

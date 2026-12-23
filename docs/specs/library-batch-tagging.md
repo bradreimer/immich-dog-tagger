@@ -33,7 +33,9 @@ step, so that correcting mistakes doesn't take longer than finding them.
 - Photos are skipped, and the reason shown, when their species differs from the pet's, when
   they're marked as not a dog or cat, or when a review already set that pet.
 - `POST /library/tag` accepts at most 1,000 photos, and saves in groups so the database isn't
-  locked for the whole request.
+  locked for the whole request. It learns from each photo's stored embedding, and never holds the
+  lock while the embedding model runs
+  ([#458](https://github.com/bradreimer/immich-dog-tagger/issues/458)).
 - Changing the page, filter, or sort order clears the selection.
 
 ## Acceptance criteria
