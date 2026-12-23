@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import {
   IconChartBar,
   IconChecklist,
+  IconCode,
   IconDog,
   IconLayoutDashboard,
   IconLayoutSidebarLeftCollapse,
@@ -13,6 +14,7 @@ import {
   IconSettings,
 } from "@tabler/icons-react";
 import { getHealth, getReviewStats } from "../../lib/api";
+import { sourceUrl } from "../../lib/source";
 import { cn } from "../../lib/utils";
 import { useAuth } from "../../features/auth/authContext";
 import { ThemeToggle } from "../theme/ThemeToggle";
@@ -171,6 +173,20 @@ export function Sidebar({ currentPath, onNavigate }: Props) {
             v{version}
           </p>
         )}
+        <a
+          href={sourceUrl(version)}
+          target="_blank"
+          rel="noreferrer"
+          aria-label="Source code (AGPL-3.0)"
+          title={collapsed ? "Source code (AGPL-3.0)" : undefined}
+          className={cn(
+            "flex items-center gap-1.5 text-xs text-sidebar-foreground/70 hover:text-sidebar-foreground",
+            collapsed ? "justify-center" : "px-1",
+          )}
+        >
+          <IconCode className="h-4 w-4 shrink-0" aria-hidden="true" />
+          {!collapsed && <span className="truncate">Source code (AGPL-3.0)</span>}
+        </a>
       </div>
     </aside>
   );

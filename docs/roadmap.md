@@ -7,7 +7,6 @@ For what shipped, see the [changelog](../CHANGELOG.md), or the
 
 ## Next
 
-- **Licensing:** decide how to handle the AGPL-3.0 detector before promoting releases more widely.
 - **Faster cleanup of large libraries:** build on batch tagging, based on feedback in
   [#437](https://github.com/bradreimer/immich-dog-tagger/issues/437).
 

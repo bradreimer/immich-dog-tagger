@@ -81,5 +81,4 @@ passed the checks.
 
 ## Open questions
 
-- The project is MIT licensed, but the backend image includes Ultralytics, which is AGPL-3.0.
-  Whether to relicense or replace the detector is undecided.
+None. The licensing question is settled in [ADR-014](../adr/ADR-014-agpl-license.md).
