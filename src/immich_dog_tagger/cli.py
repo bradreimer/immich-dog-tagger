@@ -10,7 +10,7 @@ from pathlib import Path
 from sqlalchemy.orm import Session
 
 from .config import ConfigError, load_config
-from .database import create_database
+from .database import SchemaTooNewError, create_database
 from .downloader import Downloader
 from .enums import ClassificationMode, PipelineOperation
 from .immich import ImmichClient
@@ -1296,6 +1296,9 @@ def main(argv: list[str] | None = None) -> None:
         dispatch_command(parser, args)
     except ConfigError as e:
         print(f"Configuration error: {e}")
+        raise SystemExit(1) from None
+    except (SchemaTooNewError, BackupError) as e:
+        print(f"Can't open the database: {e}")
         raise SystemExit(1) from None
 
 

@@ -34,7 +34,9 @@ from immich_dog_tagger.api.routes import (
     settings,
 )
 from immich_dog_tagger.config import ConfigError, load_config
+from immich_dog_tagger.database import SchemaTooNewError
 from immich_dog_tagger.services.accounts import AccountService
+from immich_dog_tagger.services.backup import BackupError
 from immich_dog_tagger.services.job_recovery import recover_interrupted_jobs
 from immich_dog_tagger.services.scheduler_loop import SchedulerHealth, run_scheduler
 from immich_dog_tagger.version import get_version
@@ -50,7 +52,11 @@ async def lifespan(app: FastAPI):
         logging.getLogger(__name__).critical("Configuration error: %s", e)
         raise SystemExit(1) from None
 
-    engine = get_engine()
+    try:
+        engine = get_engine()
+    except (SchemaTooNewError, BackupError) as e:
+        logging.getLogger(__name__).critical("Can't open the database: %s", e)
+        raise SystemExit(1) from None
 
     with Session(engine) as session:
         recover_interrupted_jobs(session)

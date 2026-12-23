@@ -320,6 +320,10 @@ crops, classifications, review actions, and learned embedding examples are never
 recreated. Nothing needs to be run by hand, and `state.db` should not be deleted to pick up a new
 schema.
 
+Before a schema upgrade, the app saves a copy as `backups/pre-upgrade-<time>.db` in the state
+directory, and it keeps the newest three. If it can't make that copy, it stops without changing the
+database. Make sure the disk has room for another copy of `state.db`.
+
 Two things a release can need that a schema migration cannot do for itself, because they depend on
 data that lives in Immich or has to be recomputed:
 
@@ -333,6 +337,42 @@ data that lives in Immich or has to be recomputed:
 
 Both are idempotent and derived — running either again is safe, and neither touches reviewed
 labels.
+
+### Rolling back
+
+An older release refuses to open a database that a newer one has upgraded. To go back, restore the
+backup that was made before the upgrade. **You lose reviews made since then**, so do this soon
+after a bad upgrade.
+
+1. Stop the backend:
+
+   ```bash
+   docker compose stop dog-tagger
+   ```
+
+2. Find the newest `pre-upgrade` backup in your state directory:
+
+   ```bash
+   ls data/state/backups
+   ```
+
+3. Restore it, using the file name from the previous step:
+
+   ```bash
+   docker compose run --rm dog-tagger restore /app/state/backups/pre-upgrade-20260101T000000Z.db
+   ```
+
+   The replaced database is kept in the same directory as `rollback-<time>.db`.
+
+4. Set `DOG_TAGGER_VERSION` in `.env` to the release you were using before.
+5. Start both containers:
+
+   ```bash
+   docker compose up -d
+   ```
+
+If the release notes don't mention a schema change and no `pre-upgrade` backup was made, skip steps
+2 and 3.
 
 ## Testing an unreleased local change
 

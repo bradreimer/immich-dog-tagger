@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import shutil
 import sqlite3
 from pathlib import Path
 
@@ -125,3 +126,37 @@ def test_list_backups_returns_created_backups(state_dir, populated_db):
     assert svc.list_backups() == []
     svc.create_backup()
     assert len(svc.list_backups()) == 1
+
+
+def test_restore_keeps_uncheckpointed_changes_in_the_rollback_copy(tmp_path):
+    """A killed container leaves committed changes in state.db-wal, not in state.db."""
+    db = tmp_path / "state.db"
+    svc = BackupService(tmp_path)
+
+    live = sqlite3.connect(tmp_path / "live.db")
+    live.execute("PRAGMA journal_mode=WAL")
+    live.execute("PRAGMA wal_autocheckpoint=0")
+    live.execute("CREATE TABLE test (val TEXT)")
+    live.execute("INSERT INTO test VALUES ('first')")
+    live.commit()
+    live.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+    shutil.copy(tmp_path / "live.db", db)
+    backup = svc.create_backup()
+
+    live.execute("INSERT INTO test VALUES ('only in the log')")
+    live.commit()
+    shutil.copy(tmp_path / "live.db", db)
+    shutil.copy(tmp_path / "live.db-wal", tmp_path / "state.db-wal")
+    live.close()
+
+    rollback = svc.restore_backup(backup.path)
+
+    def values(path):
+        conn = sqlite3.connect(path)
+        try:
+            return [row[0] for row in conn.execute("SELECT val FROM test")]
+        finally:
+            conn.close()
+
+    assert values(rollback) == ["first", "only in the log"]
+    assert values(db) == ["first"]

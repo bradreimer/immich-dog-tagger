@@ -138,7 +138,9 @@ be regenerated (cached assets and crops can be). When you change models or persi
 
 - Consider existing databases, not just a fresh install
 - Add a migration or explicit compatibility behavior rather than a destructive change
+- Increase `SCHEMA_VERSION` in `database.py`, so existing databases are backed up before the upgrade
 - Add tests for the persistence behavior that matters
+- Run `uv run python scripts/check_upgrade.py` to upgrade a database from the newest release
 
 ## UI changes
 
