@@ -1,5 +1,5 @@
 """
 Immich Dog Tagger package.
-"""
 
-__version__ = "0.1.0"
+For the running version, see `immich_dog_tagger.version.get_version()`.
+"""

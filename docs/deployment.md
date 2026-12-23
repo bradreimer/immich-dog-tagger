@@ -255,13 +255,59 @@ curl -k https://dog-tagger.schnorbit.home.arpa            # React app HTML
 curl -k https://dog-tagger.schnorbit.home.arpa/api/health  # {"status":"ok"}
 ```
 
+## Choosing a version
+
+Both images are published with the same tags:
+
+| Tag | What you get |
+| --- | --- |
+| `latest` | The newest release. This is the default. |
+| `1.58.0` | Exactly that release. It never changes. |
+| `1.58`, `1` | The newest release in that line |
+| `edge` | The newest commit on `main`, before it's released |
+
+Set `DOG_TAGGER_VERSION` in `.env` to choose one for both images:
+
+```bash
+DOG_TAGGER_VERSION=1.58.0
+```
+
+To have Renovate propose upgrades, write the full version in your own compose file instead, such as
+`ghcr.io/bradreimer/immich-dog-tagger:1.58.0`, because Renovate updates literal tags.
+
+A new major version means the upgrade needs a manual step, which the
+[release notes](https://github.com/bradreimer/immich-dog-tagger/releases) describe.
+
+To confirm that GitHub Actions built an image from this repository, use the GitHub CLI:
+
+```bash
+gh attestation verify oci://ghcr.io/bradreimer/immich-dog-tagger:1.58.0 --repo bradreimer/immich-dog-tagger
+```
+
+## Container user
+
+Both containers run as a non-root user. On startup, the backend takes ownership of the mounted
+state, cache, and model directories, and then switches to the user that `PUID` and `PGID` name
+(1000 and 1000 by default). Set them in `.env` to match your host user.
+
+- **Configuration file:** if you mount a `config.json`, that user must be able to read it. The
+  container stops with an error if it can't.
+- **Network shares that refuse ownership changes:** set `PUID` and `PGID` to a user that can
+  already write to the share.
+- **Older compose files:** a file that sets `entrypoint: ["uvicorn"]` still works, but keeps running
+  the backend as root. Remove the `entrypoint` and `command` settings to switch over.
+
+`docker compose exec dog-tagger immich-dog-tagger ...` runs as the same user as the server.
+
 ## Picking up a new release
 
-Both files reference the published GHCR images (`ghcr.io/<owner>/immich-dog-tagger` and
-`-ui`), not a local build, so there's nothing to compile — pull the latest tag and recreate:
+The compose files reference published images, so there's nothing to build. Pull and recreate:
 
 ```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml pull
+```
+
+```bash
 docker compose -f docker-compose.yml -f docker-compose.prod.yml up -d
 ```
 
@@ -379,15 +425,14 @@ everything missed during the downtime.
 
 ## Automated image builds
 
-`.github/workflows/docker-publish.yml` builds and pushes both images to GitHub Container Registry
-(`ghcr.io/<owner>/immich-dog-tagger` and `ghcr.io/<owner>/immich-dog-tagger-ui`) on every push to
-`main`, tagged `latest` and with the short commit SHA. It can also be run manually via
-`workflow_dispatch`. This publishes prebuilt images to the registry; it does not deploy them — see
-"Picking up a new release" above to pull a new image into a running deployment.
+`.github/workflows/release.yml` publishes both images to GitHub Container Registry. Every push to
+`main` updates `edge`. Merging a release pull request publishes the versioned tags and `latest`.
+Each image is tested and scanned before it's tagged. Publishing doesn't deploy anything; see
+"Picking up a new release" above. For the full rules, see
+[specs/release-and-image-publishing.md](specs/release-and-image-publishing.md).
 
 ## Possible future improvements
 
 - Docker health checks on the frontend container
-- Version information surfaced in the UI
 - A dedicated production environment configuration file
 - Traefik middleware for application-level authentication, if that becomes necessary

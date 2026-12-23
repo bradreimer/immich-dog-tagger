@@ -170,28 +170,28 @@ Images where the top candidates are very close are useful to review first.
 Keep pull requests focused. If you find an unrelated improvement while working, open a separate
 issue or PR for it.
 
-If your PR closes a `user-story`-labeled issue (a new feature), bump the project's minor version
-as part of the PR: run `./scripts/bump_minor_version.sh` and commit the result. A CI check fails
-the PR otherwise. This isn't needed for bug fixes or PRs that don't close an issue. See
-[docs/specs/feature-pr-version-bump.md](docs/specs/feature-pr-version-bump.md).
+## Pull request titles and commit messages
 
-## Commit messages
-
-Short and descriptive, explaining intent:
+Pull requests are squash merged, so the title becomes the commit on `main`. Write it as a
+[Conventional Commit](https://www.conventionalcommits.org/):
 
 ```text
-Add review queue candidate filtering
-Fix review correction provenance
-Add API tests for skipped reviews
+feat(review): filter the queue by close candidates
+fix(api): keep the skip reason when an item is reopened
+docs: explain how to restore a backup
 ```
 
-Not:
+CI checks the title, and the release version is worked out from it:
 
-```text
-fix stuff
-changes
-wip
-```
+| Title | Next release |
+| --- | --- |
+| `fix: ...` | Patch |
+| `feat: ...` | Minor |
+| `feat!: ...`, or any type with `!` | Major |
+| `docs`, `refactor`, `test`, `build`, `ci`, `chore` | No release on its own |
+
+Use `!` when someone has to change their deployment to upgrade, and explain what to do in a
+`BREAKING CHANGE:` footer. Don't edit the version or `CHANGELOG.md` yourself.
 
 ## Reporting bugs
 

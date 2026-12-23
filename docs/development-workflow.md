@@ -40,16 +40,29 @@ npm run build
 npm run lint
 ```
 
-## Feature version bump
-
-A PR that closes a `user-story`-labeled issue must bump the project's minor version
-(`pyproject.toml`'s `[project].version`, `X.Y.Z` -> `X.(Y+1).0`) as part of that PR --
-run `./scripts/bump_minor_version.sh` and commit the result. The running app reads its version
-from `pyproject.toml` directly (`immich_dog_tagger.version.get_version()`), so no separate
-app-side edit is needed. CI enforces this for any PR closing a `user-story` issue; bug fixes and
-PRs with no closing issue reference are unaffected. See
-[docs/specs/feature-pr-version-bump.md](specs/feature-pr-version-bump.md).
-
 ## Releases
 
-A release needs: its tickets completed, tests passing, documentation updated, and a release tag.
+Releases follow [Semantic Versioning](https://semver.org/) and are automated with release-please.
+See [specs/release-and-image-publishing.md](specs/release-and-image-publishing.md) for the rules.
+
+1. Merge pull requests with Conventional Commit titles. Each merge publishes the `edge` images.
+2. release-please keeps a pull request titled `chore: release X.Y.Z` up to date with the version
+   and changelog.
+3. When you're ready, review and merge that pull request. This creates the tag and GitHub Release,
+   then publishes the versioned images and `latest`.
+
+If publishing fails after the GitHub Release exists, open the failed **Release** run in GitHub
+Actions and select **Re-run failed jobs**.
+
+To choose a different version, merge a commit with a `Release-As: X.Y.Z` footer.
+
+### One-time setup
+
+- Settings > Actions > General: allow GitHub Actions to create and approve pull requests.
+- Settings > General: allow squash merging only, and use the pull request title for the commit.
+- Settings > Rules: require the `PR title` and `Image build` checks on `main`, along with
+  `Python checks`, `Upgrade check`, and `UI checks`.
+- Recommended: create a GitHub App with read and write access to contents, issues, and pull
+  requests. Install it on this repository, then save its client ID as the `RELEASE_APP_CLIENT_ID`
+  variable and its private key as the `RELEASE_APP_PRIVATE_KEY` secret. Without it, CI doesn't
+  start on the release pull request until you close and reopen it.

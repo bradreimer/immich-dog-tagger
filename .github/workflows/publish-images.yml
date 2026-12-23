@@ -1,0 +1,166 @@
+# Builds both images, scans them, and only then moves tags to them. Called by release.yml.
+name: Publish images
+
+on:
+  workflow_call:
+    inputs:
+      ref:
+        description: Commit SHA or tag to build
+        required: true
+        type: string
+      version:
+        description: Release version (X.Y.Z). Leave empty to publish the edge images.
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build ${{ matrix.name }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      attestations: write
+      contents: read
+      id-token: write
+      packages: write
+    strategy:
+      matrix:
+        include:
+          - name: backend
+            context: .
+            suffix: ""
+          - name: ui
+            context: ./ui
+            suffix: "-ui"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - name: Set image name
+        id: image
+        env:
+          IMAGE: ghcr.io/${{ github.repository }}${{ matrix.suffix }}
+        run: echo "name=${IMAGE,,}" >> "${GITHUB_OUTPUT}"
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Extract labels
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ${{ steps.image.outputs.name }}
+          labels: |
+            org.opencontainers.image.version=${{ inputs.version || 'edge' }}
+
+      # Pushed by digest, with no tag, so nobody can pull it until the checks below pass.
+      - name: Build and push by digest
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: ${{ matrix.context }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # A release reports its plain version; an edge build also reports its commit.
+          build-args: |
+            GIT_COMMIT=${{ inputs.version == '' && inputs.ref || '' }}
+          outputs: type=image,name=${{ steps.image.outputs.name }},push-by-digest=true,name-canonical=true,push=true
+          provenance: mode=max
+          sbom: true
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
+
+      - name: Extract the SBOM
+        env:
+          SUBJECT: ${{ steps.image.outputs.name }}@${{ steps.build.outputs.digest }}
+        run: |
+          docker buildx imagetools inspect "${SUBJECT}" --format '{{ json .SBOM.SPDX }}' > sbom.spdx.json
+          jq -e '.packages | length > 0' sbom.spdx.json
+
+      - name: Scan for critical vulnerabilities that have a fix
+        uses: anchore/scan-action@11983a512817154c80a9db660c1a184be7513ed6 # v7.4.3
+        with:
+          sbom: sbom.spdx.json
+          fail-build: true
+          only-fixed: true
+          severity-cutoff: critical
+          output-format: table
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ${{ steps.image.outputs.name }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Save the digest
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+        run: echo "${DIGEST}" > digest.txt
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: digest-${{ inputs.version || 'edge' }}-${{ matrix.name }}
+          path: digest.txt
+          retention-days: 7
+
+  # Runs only when both images built and passed, so the backend and UI tags move together.
+  tag:
+    name: Tag images
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ inputs.ref }}
+          persist-credentials: false
+
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: digest-${{ inputs.version || 'edge' }}-*
+          path: digests
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Tag both images
+        env:
+          CHANNEL: ${{ inputs.version || 'edge' }}
+          IMAGE: ghcr.io/${{ github.repository }}
+          REF: ${{ inputs.ref }}
+          VERSION: ${{ inputs.version }}
+        run: |
+          backend=$(cat "digests/digest-${CHANNEL}-backend/digest.txt")
+          ui=$(cat "digests/digest-${CHANNEL}-ui/digest.txt")
+
+          if [[ -n "${VERSION}" ]]; then
+            target=("${VERSION}")
+          else
+            target=(--edge "${REF}")
+          fi
+
+          ./scripts/tag_image.sh "${IMAGE}" "${backend}" "${target[@]}"
+          ./scripts/tag_image.sh "${IMAGE}-ui" "${ui}" "${target[@]}"
