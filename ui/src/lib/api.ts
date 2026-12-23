@@ -20,6 +20,7 @@ import type {
   ReviewGroupsProposal,
 } from "../types/clusters";
 import type { Settings, TaggingSensitivity } from "../types/settings";
+import type { AuthStatus } from "../types/auth";
 import type { Health } from "../types/health";
 import type {
   InsightCard,
@@ -33,6 +34,53 @@ import type {
   DetectionAssignResult,
   PhotoLookupResult,
 } from "../types/photoLookup";
+
+/** Dispatched on `window` when the server says the session is missing or expired. */
+export const SIGNED_OUT_EVENT = "dogtagger:signed-out";
+
+async function apiFetch(input: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, init);
+
+  if (response.status === 401) {
+    window.dispatchEvent(new Event(SIGNED_OUT_EVENT));
+  }
+
+  return response;
+}
+
+export async function getAuthStatus(): Promise<AuthStatus> {
+  const response = await fetch("/api/auth/status");
+
+  if (!response.ok) {
+    throw new Error("Failed to check sign-in status");
+  }
+
+  return response.json();
+}
+
+/** Calls `fetch` directly: a 401 here means a wrong password, not an ended session. */
+export async function signIn(password: string): Promise<void> {
+  const response = await fetch("/api/auth/login", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ password }),
+  });
+
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new Error(
+      typeof body?.detail === "string" ? body.detail : "Couldn't sign in. Try again.",
+    );
+  }
+}
+
+export async function signOut(): Promise<void> {
+  const response = await fetch("/api/auth/logout", { method: "POST" });
+
+  if (!response.ok) {
+    throw new Error("Couldn't sign out");
+  }
+}
 
 export type ReviewQuery = {
   unknown?: boolean;
@@ -84,7 +132,7 @@ export async function getReview(
     params.set("captured_before", query.captured_before);
   }
 
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/review?${params.toString()}`,
   );
 
@@ -144,7 +192,7 @@ export async function getLibrary(
   params.set("limit", String(query.limit ?? 50));
   params.set("offset", String(query.offset ?? 0));
 
-  const response = await fetch(`/api/library?${params.toString()}`);
+  const response = await apiFetch(`/api/library?${params.toString()}`);
 
   if (!response.ok) {
     throw new Error("Failed to load library");
@@ -161,7 +209,7 @@ export async function getLibrary(
 export async function getClassification(
   classificationId: number,
 ): Promise<ReviewItem> {
-  const response = await fetch(`/api/classifications/${classificationId}`);
+  const response = await apiFetch(`/api/classifications/${classificationId}`);
 
   if (response.status === 404) {
     throw new ClassificationNotFoundError(
@@ -180,7 +228,7 @@ export async function getClassification(
 export class ClassificationNotFoundError extends Error {}
 
 export async function getReviewStats(): Promise<ReviewQueueStats> {
-  const response = await fetch("/api/review/stats");
+  const response = await apiFetch("/api/review/stats");
 
   if (!response.ok) {
     throw new Error("Failed to load review stats");
@@ -202,7 +250,7 @@ export async function getReviewGroups(sort?: ClusterSort): Promise<ReviewGroupsP
     params.set("sort", sort);
   }
 
-  const response = await fetch(`/api/review/groups?${params.toString()}`);
+  const response = await apiFetch(`/api/review/groups?${params.toString()}`);
 
   if (!response.ok) {
     throw new Error("Failed to load review groups");
@@ -219,7 +267,7 @@ export async function getDogs(options: { includeInactive?: boolean } = {}): Prom
   }
 
   const query = params.toString();
-  const response = await fetch(query ? `/api/dogs?${query}` : "/api/dogs");
+  const response = await apiFetch(query ? `/api/dogs?${query}` : "/api/dogs");
 
   if (!response.ok) {
     throw new Error("Failed to load dogs");
@@ -229,7 +277,7 @@ export async function getDogs(options: { includeInactive?: boolean } = {}): Prom
 }
 
 export async function createDog(name: string, species: Species = "dog"): Promise<Dog> {
-  const response = await fetch("/api/dogs", {
+  const response = await apiFetch("/api/dogs", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -247,7 +295,7 @@ export async function createDog(name: string, species: Species = "dog"): Promise
 }
 
 export async function renameDog(id: number, name: string): Promise<Dog> {
-  const response = await fetch(`/api/dogs/${id}`, {
+  const response = await apiFetch(`/api/dogs/${id}`, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -265,7 +313,7 @@ export async function renameDog(id: number, name: string): Promise<Dog> {
 }
 
 export async function activateDog(id: number): Promise<Dog> {
-  const response = await fetch(`/api/dogs/${id}/activate`, {
+  const response = await apiFetch(`/api/dogs/${id}/activate`, {
     method: "POST",
   });
 
@@ -277,7 +325,7 @@ export async function activateDog(id: number): Promise<Dog> {
 }
 
 export async function deactivateDog(id: number): Promise<Dog> {
-  const response = await fetch(`/api/dogs/${id}`, {
+  const response = await apiFetch(`/api/dogs/${id}`, {
     method: "DELETE",
   });
 
@@ -289,7 +337,7 @@ export async function deactivateDog(id: number): Promise<Dog> {
 }
 
 export async function mergeDogs(sourceId: number, targetId: number): Promise<DogMergeResult> {
-  const response = await fetch(`/api/dogs/${sourceId}/merge`, {
+  const response = await apiFetch(`/api/dogs/${sourceId}/merge`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -309,7 +357,7 @@ export async function mergeDogs(sourceId: number, targetId: number): Promise<Dog
 export async function getJobs(
   limit = 20,
 ): Promise<PipelineJob[]> {
-  const response = await fetch(`/api/jobs?limit=${limit}`);
+  const response = await apiFetch(`/api/jobs?limit=${limit}`);
 
   if (!response.ok) {
     throw new Error("Failed to load jobs");
@@ -319,7 +367,7 @@ export async function getJobs(
 }
 
 export async function getJob(id: number): Promise<PipelineJob> {
-  const response = await fetch(`/api/jobs/${id}`);
+  const response = await apiFetch(`/api/jobs/${id}`);
 
   if (!response.ok) {
     throw new Error("Failed to load job");
@@ -329,7 +377,7 @@ export async function getJob(id: number): Promise<PipelineJob> {
 }
 
 export async function clearJobHistory(): Promise<{ cleared: number }> {
-  const response = await fetch("/api/jobs/clear-history", {
+  const response = await apiFetch("/api/jobs/clear-history", {
     method: "POST",
   });
 
@@ -341,7 +389,7 @@ export async function clearJobHistory(): Promise<{ cleared: number }> {
 }
 
 export async function getSchedules(): Promise<PipelineSchedule[]> {
-  const response = await fetch("/api/schedules");
+  const response = await apiFetch("/api/schedules");
 
   if (!response.ok) {
     throw new Error("Failed to load schedules");
@@ -357,7 +405,7 @@ export async function createSchedule(payload: {
   timezone_name?: string;
   enabled?: boolean;
 }): Promise<PipelineSchedule> {
-  const response = await fetch("/api/schedules", {
+  const response = await apiFetch("/api/schedules", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -378,7 +426,7 @@ export async function updateSchedule(
   scheduleId: number,
   payload: Partial<PipelineSchedule>,
 ): Promise<PipelineSchedule> {
-  const response = await fetch(`/api/schedules/${scheduleId}`, {
+  const response = await apiFetch(`/api/schedules/${scheduleId}`, {
     method: "PUT",
     headers: {
       "Content-Type": "application/json",
@@ -396,7 +444,7 @@ export async function updateSchedule(
 }
 
 export async function enableSchedule(scheduleId: number): Promise<PipelineSchedule> {
-  const response = await fetch(`/api/schedules/${scheduleId}/enable`, {
+  const response = await apiFetch(`/api/schedules/${scheduleId}/enable`, {
     method: "POST",
   });
 
@@ -408,7 +456,7 @@ export async function enableSchedule(scheduleId: number): Promise<PipelineSchedu
 }
 
 export async function disableSchedule(scheduleId: number): Promise<PipelineSchedule> {
-  const response = await fetch(`/api/schedules/${scheduleId}/disable`, {
+  const response = await apiFetch(`/api/schedules/${scheduleId}/disable`, {
     method: "POST",
   });
 
@@ -420,7 +468,7 @@ export async function disableSchedule(scheduleId: number): Promise<PipelineSched
 }
 
 export async function runScheduleNow(scheduleId: number): Promise<PipelineJob> {
-  const response = await fetch(`/api/schedules/${scheduleId}/run-now`, {
+  const response = await apiFetch(`/api/schedules/${scheduleId}/run-now`, {
     method: "POST",
   });
 
@@ -435,7 +483,7 @@ export async function createJob(
   operation: JobOperation,
   options: { fullScan?: boolean } = {},
 ): Promise<PipelineJob> {
-  const response = await fetch("/api/jobs", {
+  const response = await apiFetch("/api/jobs", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -458,7 +506,7 @@ export async function createJob(
 }
 
 export async function cancelJob(id: number): Promise<PipelineJob> {
-  const response = await fetch(`/api/jobs/${id}/cancel`, {
+  const response = await apiFetch(`/api/jobs/${id}/cancel`, {
     method: "POST",
   });
 
@@ -488,7 +536,7 @@ export async function getPetClusters(
     params.set("sort", sort);
   }
 
-  const response = await fetch(`/api/library/clusters?${params.toString()}`);
+  const response = await apiFetch(`/api/library/clusters?${params.toString()}`);
 
   if (!response.ok) {
     throw new Error("Failed to load recommendations");
@@ -515,7 +563,7 @@ export async function getConfirmedClusters(
     params.set("sort", sort);
   }
 
-  const response = await fetch(`/api/library/clusters/confirmed?${params.toString()}`);
+  const response = await apiFetch(`/api/library/clusters/confirmed?${params.toString()}`);
 
   if (!response.ok) {
     throw new Error("Failed to load confirmed photos");
@@ -535,7 +583,7 @@ export async function moveConfirmedPhotos(
   species: string,
   classificationIds: number[],
 ): Promise<ClusterApprovalResult> {
-  const response = await fetch("/api/library/clusters/move", {
+  const response = await apiFetch("/api/library/clusters/move", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -561,7 +609,7 @@ export async function approveCluster(
   species: string,
   classificationIds: number[],
 ): Promise<ClusterApprovalResult> {
-  const response = await fetch("/api/library/clusters/approve", {
+  const response = await apiFetch("/api/library/clusters/approve", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -593,7 +641,7 @@ export async function reassignCluster(
   species: string,
   classificationIds: number[],
 ): Promise<ClusterApprovalResult> {
-  const response = await fetch("/api/library/clusters/reassign", {
+  const response = await apiFetch("/api/library/clusters/reassign", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -624,7 +672,7 @@ export async function rejectCluster(
   species: string,
   classificationIds: number[],
 ): Promise<ClusterApprovalResult> {
-  const response = await fetch("/api/library/clusters/reject", {
+  const response = await apiFetch("/api/library/clusters/reject", {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -647,7 +695,7 @@ export async function correctClassification(
   classificationId: number,
   identity: string,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/classifications/${classificationId}/correct`,
     {
       method: "POST",
@@ -675,7 +723,7 @@ export async function correctSpecies(
   classificationId: number,
   species: "dog" | "cat",
 ): Promise<ReviewItem> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/classifications/${classificationId}/species`,
     {
       method: "POST",
@@ -706,7 +754,7 @@ export async function correctSpecies(
  * restored to its pending, predicted state so the queue can show it again.
  */
 export async function undoReview(classificationId: number): Promise<ReviewItem> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/classifications/${classificationId}/undo-review`,
     {
       method: "POST",
@@ -729,7 +777,7 @@ export async function undoReview(classificationId: number): Promise<ReviewItem> 
 export async function skipClassification(
   classificationId: number,
 ): Promise<void> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/review/${classificationId}/skip`,
     {
       method: "POST",
@@ -748,7 +796,7 @@ export async function skipClassification(
 }
 
 export async function getDiagnostics(): Promise<Diagnostics> {
-  const response = await fetch("/api/diagnostics");
+  const response = await apiFetch("/api/diagnostics");
   if (!response.ok) {
     throw new Error("Failed to load diagnostics");
   }
@@ -765,7 +813,7 @@ export async function getDiagnostics(): Promise<Diagnostics> {
 export async function repairStaleDetections(
   includeReviewed = false,
 ): Promise<StaleDetectionRepairResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/diagnostics/stale-detections/repair?include_reviewed=${includeReviewed}`,
     { method: "POST" },
   );
@@ -785,7 +833,7 @@ export async function repairStaleDetections(
  * calling this.
  */
 export async function repairDerivedData(): Promise<DerivedDataRepairResult> {
-  const response = await fetch("/api/diagnostics/derived-data/repair", {
+  const response = await apiFetch("/api/diagnostics/derived-data/repair", {
     method: "POST",
   });
 
@@ -797,7 +845,7 @@ export async function repairDerivedData(): Promise<DerivedDataRepairResult> {
 }
 
 export async function getLearningMetrics(): Promise<LearningMetrics> {
-  const response = await fetch("/api/metrics");
+  const response = await apiFetch("/api/metrics");
   if (!response.ok) {
     throw new Error("Failed to load learning metrics");
   }
@@ -805,7 +853,7 @@ export async function getLearningMetrics(): Promise<LearningMetrics> {
 }
 
 export async function getSpeciesTimeline(species: "dog" | "cat"): Promise<SpeciesTimeline> {
-  const response = await fetch(`/api/metrics/species-timeline/${species}`);
+  const response = await apiFetch(`/api/metrics/species-timeline/${species}`);
   if (!response.ok) {
     throw new Error(`Failed to load ${species} timeline`);
   }
@@ -813,7 +861,7 @@ export async function getSpeciesTimeline(species: "dog" | "cat"): Promise<Specie
 }
 
 export async function getPetsPerLibrary(): Promise<PetsPerLibrary> {
-  const response = await fetch("/api/metrics/pets-per-library");
+  const response = await apiFetch("/api/metrics/pets-per-library");
   if (!response.ok) {
     throw new Error("Failed to load pets per library");
   }
@@ -821,7 +869,7 @@ export async function getPetsPerLibrary(): Promise<PetsPerLibrary> {
 }
 
 export async function getFriendsInFrame(): Promise<FriendsInFrame> {
-  const response = await fetch("/api/metrics/friends-in-frame");
+  const response = await apiFetch("/api/metrics/friends-in-frame");
   if (!response.ok) {
     throw new Error("Failed to load friends in frame");
   }
@@ -829,7 +877,7 @@ export async function getFriendsInFrame(): Promise<FriendsInFrame> {
 }
 
 export async function getSettings(): Promise<Settings> {
-  const response = await fetch("/api/settings");
+  const response = await apiFetch("/api/settings");
   if (!response.ok) {
     throw new Error("Failed to load settings");
   }
@@ -837,7 +885,7 @@ export async function getSettings(): Promise<Settings> {
 }
 
 export async function getHealth(): Promise<Health> {
-  const response = await fetch("/api/health");
+  const response = await apiFetch("/api/health");
   if (!response.ok) {
     throw new Error("Failed to load health");
   }
@@ -845,7 +893,7 @@ export async function getHealth(): Promise<Health> {
 }
 
 export async function getInsightsSummary(identityId: number): Promise<InsightsSummary> {
-  const response = await fetch(`/api/dogs/${identityId}/insights/summary`);
+  const response = await apiFetch(`/api/dogs/${identityId}/insights/summary`);
   if (!response.ok) {
     throw new Error("Failed to load insights summary");
   }
@@ -853,7 +901,7 @@ export async function getInsightsSummary(identityId: number): Promise<InsightsSu
 }
 
 export async function getInsightsPlaces(identityId: number): Promise<PlaceCount[]> {
-  const response = await fetch(`/api/dogs/${identityId}/insights/places`);
+  const response = await apiFetch(`/api/dogs/${identityId}/insights/places`);
   if (!response.ok) {
     throw new Error("Failed to load places");
   }
@@ -861,7 +909,7 @@ export async function getInsightsPlaces(identityId: number): Promise<PlaceCount[
 }
 
 export async function getInsightsPeople(identityId: number): Promise<PersonCount[]> {
-  const response = await fetch(`/api/dogs/${identityId}/insights/people`);
+  const response = await apiFetch(`/api/dogs/${identityId}/insights/people`);
   if (!response.ok) {
     throw new Error("Failed to load people");
   }
@@ -869,7 +917,7 @@ export async function getInsightsPeople(identityId: number): Promise<PersonCount
 }
 
 export async function getInsightsCards(identityId: number): Promise<InsightCard[]> {
-  const response = await fetch(`/api/dogs/${identityId}/insights/cards`);
+  const response = await apiFetch(`/api/dogs/${identityId}/insights/cards`);
   if (!response.ok) {
     throw new Error("Failed to load insight cards");
   }
@@ -880,7 +928,7 @@ export async function getInsightsTopPhotos(
   identityId: number,
   limit = 10,
 ): Promise<TopPhoto[]> {
-  const response = await fetch(`/api/dogs/${identityId}/insights/top-photos?limit=${limit}`);
+  const response = await apiFetch(`/api/dogs/${identityId}/insights/top-photos?limit=${limit}`);
   if (!response.ok) {
     throw new Error("Failed to load top photos");
   }
@@ -897,7 +945,7 @@ export class PhotoLookupNotFoundError extends Error {}
 export async function getPhotoLookup(
   immichAssetId: string,
 ): Promise<PhotoLookupResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/photo-lookup/${encodeURIComponent(immichAssetId)}`,
   );
 
@@ -924,7 +972,7 @@ export async function getPhotoLookup(
 export async function repairAsset(
   immichAssetId: string,
 ): Promise<AssetRepairResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/photo-lookup/${encodeURIComponent(immichAssetId)}/repair`,
     {
       method: "POST",
@@ -949,7 +997,7 @@ export async function repairAsset(
  * open-vocabulary detector. Returns the queued job; poll it with getJob().
  */
 export async function lookHarder(immichAssetId: string): Promise<PipelineJob> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/photo-lookup/${encodeURIComponent(immichAssetId)}/look-harder`,
     {
       method: "POST",
@@ -982,7 +1030,7 @@ export async function assignDetection(
   species: "dog" | "cat",
   identity: string | null,
 ): Promise<DetectionAssignResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/photo-lookup/${encodeURIComponent(immichAssetId)}/detections/${detectionId}/assign`,
     {
       method: "POST",
@@ -1010,7 +1058,7 @@ export async function assignCrop(
   species: "dog" | "cat",
   identity: string | null,
 ): Promise<DetectionAssignResult> {
-  const response = await fetch(`/api/crops/${cropId}/assign`, {
+  const response = await apiFetch(`/api/crops/${cropId}/assign`, {
     method: "POST",
     headers: {
       "Content-Type": "application/json",
@@ -1034,7 +1082,7 @@ export async function markDetectionNotAnimal(
   immichAssetId: string,
   detectionId: number,
 ): Promise<DetectionAssignResult> {
-  const response = await fetch(
+  const response = await apiFetch(
     `/api/photo-lookup/${encodeURIComponent(immichAssetId)}/detections/${detectionId}/not-animal`,
     {
       method: "POST",
@@ -1050,7 +1098,7 @@ export async function markDetectionNotAnimal(
 
 /** Flag a Photo Lookup box as not a dog or cat (issue #185). Reversible via unmarkCropNotAnimal(). */
 export async function markCropNotAnimal(cropId: number): Promise<void> {
-  const response = await fetch(`/api/crops/${cropId}/not-animal`, {
+  const response = await apiFetch(`/api/crops/${cropId}/not-animal`, {
     method: "POST",
   });
 
@@ -1065,7 +1113,7 @@ export async function markCropNotAnimal(cropId: number): Promise<void> {
 
 /** Undo markCropNotAnimal(). */
 export async function unmarkCropNotAnimal(cropId: number): Promise<void> {
-  const response = await fetch(`/api/crops/${cropId}/not-animal`, {
+  const response = await apiFetch(`/api/crops/${cropId}/not-animal`, {
     method: "DELETE",
   });
 
@@ -1091,7 +1139,7 @@ export class CropNotFoundError extends Error {}
 export async function setTaggingSensitivity(
   sensitivity: TaggingSensitivity,
 ): Promise<Settings> {
-  const response = await fetch("/api/settings/tagging-sensitivity", {
+  const response = await apiFetch("/api/settings/tagging-sensitivity", {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ tagging_sensitivity: sensitivity }),

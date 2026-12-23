@@ -7,12 +7,14 @@ import {
   IconLayoutSidebarLeftCollapse,
   IconLayoutSidebarLeftExpand,
   IconListDetails,
+  IconLogout,
   IconPhoto,
   IconSearch,
   IconSettings,
 } from "@tabler/icons-react";
 import { getHealth, getReviewStats } from "../../lib/api";
 import { cn } from "../../lib/utils";
+import { useAuth } from "../../features/auth/authContext";
 import { ThemeToggle } from "../theme/ThemeToggle";
 
 interface Props {
@@ -45,6 +47,7 @@ export function Sidebar({ currentPath, onNavigate }: Props) {
   const [reviewRemaining, setReviewRemaining] = useState<number | null>(null);
   const [collapsed, setCollapsed] = useState(readStoredCollapsed);
   const [version, setVersion] = useState<string | null>(null);
+  const { required: canSignOut, signOut } = useAuth();
 
   useEffect(() => {
     getReviewStats()
@@ -132,6 +135,17 @@ export function Sidebar({ currentPath, onNavigate }: Props) {
           )}
         >
           <ThemeToggle />
+          {canSignOut && (
+            <button
+              type="button"
+              aria-label="Sign out"
+              title="Sign out"
+              className="flex size-10 shrink-0 items-center justify-center rounded-md text-sidebar-foreground/70 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+              onClick={signOut}
+            >
+              <IconLogout className="h-5 w-5" aria-hidden="true" />
+            </button>
+          )}
           <button
             type="button"
             aria-label={collapsed ? "Expand sidebar" : "Collapse sidebar"}

@@ -81,6 +81,7 @@ recommended, CPU works but is slower.
 curl -LO https://github.com/bradreimer/immich-dog-tagger/releases/latest/download/docker-compose.yml
 curl -L -o .env https://github.com/bradreimer/immich-dog-tagger/releases/latest/download/example.env
 # edit .env: set IMMICH_URL and IMMICH_API_KEY
+# (recommended: set APP_PASSWORD to require sign-in)
 # (also set IMMICH_EXTERNAL_URL if your browser reaches Immich at a different address)
 # (multiple Immich accounts, or prefer JSON? see docs/deployment.md "JSON config file")
 
@@ -155,8 +156,9 @@ Open `http://localhost:5173` for the dev UI (proxies `/api` to the backend on po
 Solo-maintained, in daily use on the maintainer's own library, not a finished product. Before you
 rely on it:
 
-- **No authentication on the API or UI.** Run it on a trusted network behind your own reverse
-  proxy — don't expose it to the internet.
+- **Anyone who can reach it can use it, unless you set a password.** Set `APP_PASSWORD` to
+  [require sign-in](docs/deployment.md#requiring-a-password). Even then, keep it on a trusted
+  network behind your own reverse proxy — don't expose it to the internet.
 - **Confidence is a similarity score, not a calibrated probability.** See
   [docs/ml-classification.md](docs/ml-classification.md).
 - **Validated at synthetic scale, not on a real 30,000-photo library yet.** It's built to handle

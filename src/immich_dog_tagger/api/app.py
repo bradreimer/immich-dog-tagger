@@ -16,8 +16,10 @@ logging.basicConfig(
     format="%(asctime)s %(levelname)s %(name)s: %(message)s",
 )
 
+from immich_dog_tagger.api.auth import AuthMiddleware
 from immich_dog_tagger.api.routes import (
     accounts,
+    auth,
     classifications,
     crops,
     diagnostics,
@@ -51,6 +53,12 @@ async def lifespan(app: FastAPI):
     except ConfigError as e:
         logging.getLogger(__name__).critical("Configuration error: %s", e)
         raise SystemExit(1) from None
+
+    if not config.app_password:
+        logging.getLogger(__name__).warning(
+            "No password is set, so anyone who can reach this server can use it. Set "
+            "APP_PASSWORD to require one. See docs/deployment.md."
+        )
 
     try:
         engine = get_engine()
@@ -89,6 +97,9 @@ def create_app() -> FastAPI:
         lifespan=lifespan,
     )
 
+    # Added before CORS so that CORS wraps it, and a 401 still carries CORS headers.
+    app.add_middleware(AuthMiddleware)
+
     app.add_middleware(
         CORSMiddleware,
         allow_origins=[
@@ -99,6 +110,7 @@ def create_app() -> FastAPI:
     )
 
     app.include_router(accounts.router)
+    app.include_router(auth.router)
     app.include_router(classifications.router)
     app.include_router(crops.router)
     app.include_router(diagnostics.router)

@@ -284,6 +284,34 @@ To confirm that GitHub Actions built an image from this repository, use the GitH
 gh attestation verify oci://ghcr.io/bradreimer/immich-dog-tagger:1.58.0 --repo bradreimer/immich-dog-tagger
 ```
 
+## Requiring a password
+
+By default, anyone who can reach the app can use it. To require sign-in, set a long password in
+`.env`, and then recreate the containers:
+
+```bash
+APP_PASSWORD=choose-a-long-password
+```
+
+To use a Docker secret instead, add `APP_PASSWORD_FILE` to the backend's `environment` with the
+path of the mounted secret, and leave `APP_PASSWORD` empty.
+
+- Browsers stay signed in for 30 days. Changing the password signs everyone out.
+- `GET /health` stays open for health checks, but it returns only its status. To see the scheduler
+  details from a script, sign in first:
+
+  ```bash
+  curl -c cookies.txt -H 'Content-Type: application/json' -d '{"password": "..."}' http://dog-tagger:8000/auth/login
+  ```
+
+  ```bash
+  curl -b cookies.txt http://dog-tagger:8000/health
+  ```
+
+- Commands that you run with `docker compose exec` don't need the password.
+- Sign-in doesn't encrypt traffic. Put the app behind a reverse proxy with TLS if you use it over a
+  network you don't trust.
+
 ## Container user
 
 Both containers run as a non-root user. On startup, the backend takes ownership of the mounted
@@ -475,4 +503,4 @@ Each image is tested and scanned before it's tagged. Publishing doesn't deploy a
 
 - Docker health checks on the frontend container
 - A dedicated production environment configuration file
-- Traefik middleware for application-level authentication, if that becomes necessary
+- Single sign-on through Traefik middleware, if one shared password isn't enough

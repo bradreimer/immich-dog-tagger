@@ -24,6 +24,8 @@ services:
       - HF_HOME=/app/models/huggingface
       - LOOK_HARDER_MODEL=${LOOK_HARDER_MODEL:-IDEA-Research/grounding-dino-base}
       - CROP_PADDING=${CROP_PADDING:-0.15}
+      # Password for the web UI and API. Empty means anyone who can reach this server can use it.
+      - APP_PASSWORD=${APP_PASSWORD:-}
       # The server runs as this user and takes ownership of the directories mounted below.
       - PUID=${PUID:-1000}
       - PGID=${PGID:-1000}

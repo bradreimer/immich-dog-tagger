@@ -1075,3 +1075,13 @@ class AssetRepairResponse(BaseModel):
             state=result.state,
             city=result.city,
         )
+
+
+class SignInRequest(BaseModel):
+    password: str = Field(max_length=1024)
+
+
+class AuthStatusResponse(BaseModel):
+    #: False when no password is configured, in which case everyone counts as signed in.
+    required: bool
+    signed_in: bool

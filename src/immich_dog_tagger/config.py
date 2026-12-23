@@ -5,7 +5,7 @@ Application configuration.
 import json
 import logging
 import os
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -69,6 +69,9 @@ class Config:
     #: Hugging Face model id, or a local directory, for Photo Lookup's "Look harder" detector
     #: (issue #390, ADR-012). Loaded lazily on first use; weights cache under ``HF_HOME``.
     look_harder_model: str = DEFAULT_LOOK_HARDER_MODEL
+
+    #: Password for the API and web UI (issue #444). Empty turns authentication off.
+    app_password: str = field(default="", repr=False)
 
     @property
     def enabled_accounts(self) -> tuple[ImmichAccount, ...]:
@@ -233,6 +236,33 @@ def _album_min_photos_from_env() -> int:
     return value
 
 
+def _app_password_from_env() -> str:
+    """
+    ``APP_PASSWORD``, or the contents of the file ``APP_PASSWORD_FILE`` names (a Docker secret).
+
+    An empty or unreadable file is an error rather than "no password": naming a file means
+    protection was intended.
+    """
+    password = os.environ.get("APP_PASSWORD", "")
+    password_file = os.environ.get("APP_PASSWORD_FILE", "")
+
+    if not password_file:
+        return password
+
+    if password:
+        raise ConfigError("set APP_PASSWORD or APP_PASSWORD_FILE, not both")
+
+    try:
+        password = Path(password_file).read_text().rstrip("\r\n")
+    except OSError as e:
+        raise ConfigError(f"could not read APP_PASSWORD_FILE: {e}") from e
+
+    if not password:
+        raise ConfigError(f"APP_PASSWORD_FILE {password_file} is empty")
+
+    return password
+
+
 def load_config(load_env_file: bool = True) -> Config:
     """
     Load application configuration.
@@ -320,6 +350,7 @@ def load_config(load_env_file: bool = True) -> Config:
             )
         ),
         album_min_photos=_album_min_photos_from_env(),
+        app_password=_app_password_from_env(),
         look_harder_model=os.environ.get(
             "LOOK_HARDER_MODEL",
             DEFAULT_LOOK_HARDER_MODEL,
