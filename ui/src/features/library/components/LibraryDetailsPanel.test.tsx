@@ -1,7 +1,9 @@
-import { describe, expect, it } from "vitest";
-import { render, screen } from "@testing-library/react";
+import type { ComponentProps } from "react";
+import { describe, expect, it, vi } from "vitest";
+import { fireEvent, render, screen } from "@testing-library/react";
 
 import { LibraryDetailsPanel } from "./LibraryDetailsPanel";
+import type { Dog } from "@/types/dogs";
 import type { LibraryEntry } from "@/types/library";
 
 const ENTRY: LibraryEntry = {
@@ -28,18 +30,50 @@ const ENTRY: LibraryEntry = {
   },
 };
 
+const FIBS: Dog = { id: 3, name: "Fibs", species: "dog", active: true };
+const DOGS: Dog[] = [
+  { id: 1, name: "Hermann", species: "dog", active: true },
+  { id: 2, name: "Mina", species: "cat", active: true },
+  FIBS,
+];
+
+function renderPanel(
+  props: Partial<ComponentProps<typeof LibraryDetailsPanel>> & { entry: LibraryEntry },
+) {
+  render(
+    <LibraryDetailsPanel
+      immichUrl={null}
+      dogs={DOGS}
+      applying={false}
+      onSetPet={vi.fn()}
+      onSelectMore={vi.fn()}
+      {...props}
+    />,
+  );
+}
+
 describe("LibraryDetailsPanel", () => {
-  it("stays clamped to the top of the window while the page scrolls (lg and up)", () => {
-    const { container } = render(<LibraryDetailsPanel entry={ENTRY} immichUrl={null} />);
+  it("offers only pets of the photo's species, and not the one already reviewed", () => {
+    const onSetPet = vi.fn();
+    renderPanel({ entry: { ...ENTRY, reviewed: true }, onSetPet });
 
-    const card = container.querySelector('[data-slot="card"]');
+    expect(screen.getByRole("button", { name: "Hermann" })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Mina" })).not.toBeInTheDocument();
 
-    // `lg:sticky` tracks scroll instead of scrolling away with the grid;
-    // `lg:top-6` clamps its top edge to a small fixed offset from the top
-    // of the window rather than letting it scroll above the viewport.
-    // No bottom clamp is required -- it may scroll out of view once the
-    // grid content above it ends.
-    expect(card).toHaveClass("lg:sticky", "lg:top-6");
+    fireEvent.click(screen.getByRole("button", { name: "Fibs" }));
+    expect(onSetPet).toHaveBeenCalledWith(FIBS);
+  });
+
+  it("lets the owner confirm an unreviewed prediction", () => {
+    renderPanel({ entry: ENTRY });
+
+    expect(screen.getByRole("button", { name: "Hermann" })).toBeEnabled();
+  });
+
+  it("leaves out the pets for a photo marked as not a dog or cat", () => {
+    renderPanel({ entry: { ...ENTRY, item: { ...ENTRY.item, not_animal: true } } });
+
+    expect(screen.queryByRole("group", { name: "Set this photo to" })).not.toBeInTheDocument();
   });
 
   it("shows the account name alongside capture date when more than one account is configured", () => {
@@ -48,7 +82,7 @@ describe("LibraryDetailsPanel", () => {
       item: { ...ENTRY.item, account: "alice" },
     };
 
-    render(<LibraryDetailsPanel entry={entry} immichUrl={null} showAccount />);
+    renderPanel({ entry, showAccount: true });
 
     expect(screen.getByText("Account")).toBeInTheDocument();
     expect(screen.getByText("alice")).toBeInTheDocument();
@@ -60,7 +94,7 @@ describe("LibraryDetailsPanel", () => {
       item: { ...ENTRY.item, account: "default" },
     };
 
-    render(<LibraryDetailsPanel entry={entry} immichUrl={null} showAccount={false} />);
+    renderPanel({ entry, showAccount: false });
 
     expect(screen.queryByText("Account")).not.toBeInTheDocument();
   });

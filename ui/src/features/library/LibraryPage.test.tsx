@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 
 import { LibraryPage } from "./LibraryPage";
 import * as api from "@/lib/api";
@@ -365,10 +365,8 @@ describe("LibraryPage Review bridge", () => {
     }
 
     function choosePet(name: string) {
-      const picker = screen.getByLabelText("Set selected photos to");
-      const option = screen.getByRole<HTMLOptionElement>("option", { name });
-      fireEvent.change(picker, { target: { value: option.value } });
-      fireEvent.click(screen.getByRole("button", { name: "Apply" }));
+      const pets = screen.getByRole("group", { name: "Set selected photos to" });
+      fireEvent.click(within(pets).getByRole("button", { name }));
     }
 
     it("tags the selected photos, reports what was skipped, and reloads", async () => {
@@ -444,8 +442,104 @@ describe("LibraryPage Review bridge", () => {
 
       fireEvent.keyDown(window, { key: "Escape" });
 
-      expect(screen.queryByRole("toolbar")).not.toBeInTheDocument();
+      expect(screen.queryByRole("region", { name: "Selected photos" })).not.toBeInTheDocument();
       expect(screen.getAllByLabelText("View details for Hermann")).toHaveLength(5);
+    });
+
+    it("sets one open photo from the side panel, and keeps the grid while reloading", async () => {
+      vi.mocked(api.tagPhotos).mockResolvedValue({
+        identity: null,
+        applied: 1,
+        skipped: 0,
+        skips: [],
+      });
+      mockLibrary(5);
+      render(<LibraryPage onNavigate={vi.fn()} />);
+      const photos = await screen.findAllByLabelText("View details for Hermann");
+      fireEvent.click(photos[2]);
+
+      // A reload that never finishes: the grid has to survive it to keep the scroll position.
+      vi.mocked(api.getLibrary).mockReturnValue(new Promise(() => {}));
+      const loads = vi.mocked(api.getLibrary).mock.calls.length;
+      const panel = screen.getByRole("complementary", { name: "Photo actions" });
+      fireEvent.click(within(panel).getByRole("button", { name: "Unknown (remove pet)" }));
+
+      expect(await within(panel).findByRole("status")).toHaveTextContent("Set 1 photo to Unknown.");
+      expect(api.tagPhotos).toHaveBeenCalledWith(null, [3]);
+      await waitFor(() => expect(vi.mocked(api.getLibrary).mock.calls.length).toBe(loads + 1));
+      expect(screen.getAllByLabelText("View details for Hermann")).toHaveLength(5);
+
+      fireEvent.click(photos[0]);
+      expect(screen.queryByRole("status")).not.toBeInTheDocument();
+    });
+
+    it("starts a range from the open photo with Select more", async () => {
+      mockLibrary(5);
+      render(<LibraryPage onNavigate={vi.fn()} />);
+      fireEvent.click((await screen.findAllByLabelText("View details for Hermann"))[1]);
+
+      fireEvent.click(screen.getByRole("button", { name: "Select more" }));
+      expect(screen.getByText("1 selected")).toBeInTheDocument();
+
+      fireEvent.click(screen.getAllByLabelText("Select Hermann")[3], { shiftKey: true });
+      expect(screen.getByText("3 selected")).toBeInTheDocument();
+    });
+
+    it("drops selected photos that a reload takes out of view", async () => {
+      vi.mocked(api.tagPhotos).mockResolvedValue({
+        identity: "Mina",
+        applied: 1,
+        skipped: 0,
+        skips: [],
+      });
+      const photos = await startSelecting();
+      fireEvent.click(photos[0]);
+
+      let finishReload = (_page: Awaited<ReturnType<typeof api.getLibrary>>) => {};
+      vi.mocked(api.getLibrary).mockReturnValue(
+        new Promise((resolve) => {
+          finishReload = resolve;
+        }),
+      );
+      choosePet("Mina");
+      await screen.findByRole("status");
+
+      fireEvent.click(photos[0]);
+      fireEvent.click(photos[1]);
+      expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+      finishReload({ items: [buildEntry(2), buildEntry(3)], total: 2, limit: 50, offset: 0 });
+      expect(await screen.findByText("1 selected")).toBeInTheDocument();
+      choosePet("Mina");
+      await waitFor(() => expect(api.tagPhotos).toHaveBeenLastCalledWith(MINA, [2]));
+    });
+
+    it("reloads the page now shown when it changed while applying", async () => {
+      let finishTagging = (_result: Awaited<ReturnType<typeof api.tagPhotos>>) => {};
+      vi.mocked(api.tagPhotos).mockReturnValue(
+        new Promise((resolve) => {
+          finishTagging = resolve;
+        }),
+      );
+      mockLibrary(120);
+      render(<LibraryPage onNavigate={vi.fn()} />);
+      fireEvent.click((await screen.findAllByLabelText("View details for Hermann"))[0]);
+      fireEvent.click(screen.getByRole("button", { name: "Unknown (remove pet)" }));
+      fireEvent.click(screen.getByRole("button", { name: "Next" }));
+      await waitFor(() => expect(lastLibraryQuery().offset).toBe(50));
+      const loads = vi.mocked(api.getLibrary).mock.calls.length;
+
+      finishTagging({ identity: null, applied: 1, skipped: 0, skips: [] });
+
+      await waitFor(() => expect(vi.mocked(api.getLibrary).mock.calls.length).toBe(loads + 1));
+      expect(lastLibraryQuery().offset).toBe(50);
+    });
+
+    it("keeps the side panel in view while the page scrolls", async () => {
+      await startSelecting();
+
+      // Sticky at every width: beside the grid from `lg` up, and above it below that.
+      expect(screen.getByRole("complementary", { name: "Photo actions" })).toHaveClass("sticky", "lg:sticky", "lg:top-6");
     });
   });
 });
