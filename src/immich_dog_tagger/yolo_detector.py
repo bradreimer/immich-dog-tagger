@@ -9,6 +9,12 @@ from .detector import (
 from .enums import DetectorKind
 from .images import open_upright
 
+# Set explicitly because ultralytics changes its defaults between releases. A lower IOU_THRESHOLD
+# would merge two dogs that sit close together into one detection.
+CONFIDENCE_THRESHOLD = 0.25
+IOU_THRESHOLD = 0.7
+MAX_DETECTIONS = 300
+
 
 class YOLODetector(ObjectDetector):
     kind = DetectorKind.YOLO
@@ -40,6 +46,9 @@ class YOLODetector(ObjectDetector):
         results = self.model.predict(
             source=image,
             device=self.device,
+            conf=CONFIDENCE_THRESHOLD,
+            iou=IOU_THRESHOLD,
+            max_det=MAX_DETECTIONS,
             verbose=False,
         )
 

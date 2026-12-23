@@ -16,6 +16,7 @@ dependencies = [
     "open-clip-torch>=3.3.0",
     "fastapi>=0.139.2",
     "uvicorn>=0.51.0",
+    "httpx>=0.28.1",
     "httpx2>=2.9.0",
     "transformers>=4.51",
 ]
