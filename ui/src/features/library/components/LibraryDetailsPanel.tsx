@@ -1,9 +1,14 @@
+import { IconSquareCheck } from "@tabler/icons-react";
+
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ImmichPhotoLink } from "@/features/review/components/ImmichPhotoLink";
 import { PhotoLookupLink } from "@/features/review/components/PhotoLookupLink";
 import { formatDate } from "@/lib/utils";
+import type { Dog } from "@/types/dogs";
 import type { LibraryEntry } from "@/types/library";
+import { PetMenu } from "./PetMenu";
+import { QuietAction } from "./QuietAction";
 
 function speciesLabel(species: string): string {
   return species === "cat" ? "Cat" : "Dog";
@@ -15,14 +20,28 @@ interface Props {
   /** Only worth showing when more than one Immich account is configured
    * (issue #346) -- see LibraryPage's `showAccount` derivation. */
   showAccount?: boolean;
+  dogs: Dog[];
+  applying: boolean;
+  /** `null` sets this photo to Unknown. */
+  onSetPet: (pet: Dog | null) => void;
+  /** Start selecting several photos, with this one already selected. */
+  onSelectMore: () => void;
 }
 
-export function LibraryDetailsPanel({ entry, immichUrl, showAccount = false }: Props) {
+export function LibraryDetailsPanel({
+  entry,
+  immichUrl,
+  showAccount = false,
+  dogs,
+  applying,
+  onSetPet,
+  onSelectMore,
+}: Props) {
   const { item } = entry;
   const name = item.not_animal ? "Not a dog or cat" : (item.prediction.identity ?? "Unknown");
 
   return (
-    <Card className="h-fit lg:sticky lg:top-6">
+    <Card>
       <CardHeader>
         <CardTitle>{name}</CardTitle>
       </CardHeader>
@@ -56,7 +75,21 @@ export function LibraryDetailsPanel({ entry, immichUrl, showAccount = false }: P
           </span>
         </div>
 
+        {!item.not_animal && (
+          <PetMenu
+            label="Set this photo to"
+            dogs={dogs.filter((dog) => dog.species === item.species)}
+            applying={applying}
+            current={entry.reviewed ? { identity: item.prediction.identity } : undefined}
+            onChoose={onSetPet}
+          />
+        )}
+
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
+          <QuietAction onClick={onSelectMore} disabled={applying}>
+            <IconSquareCheck className="h-4 w-4" aria-hidden="true" />
+            Select more
+          </QuietAction>
           <ImmichPhotoLink immichUrl={immichUrl} assetId={item.immich_asset_id} />
           <PhotoLookupLink assetId={item.immich_asset_id} />
         </div>
