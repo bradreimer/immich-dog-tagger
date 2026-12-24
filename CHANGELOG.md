@@ -2,6 +2,13 @@
 
 This file is updated automatically when a release is published.
 
+## [1.59.0](https://github.com/bradreimer/immich-dog-tagger/compare/v1.58.0...v1.59.0) (2026-12-24)
+
+
+### Features
+
+* **library:** select and set photos from the side panel ([#464](https://github.com/bradreimer/immich-dog-tagger/issues/464)) ([9963ae2](https://github.com/bradreimer/immich-dog-tagger/commit/9963ae23ccabc8a8126a7389f1142250f9d78b0c)), refs [#463](https://github.com/bradreimer/immich-dog-tagger/issues/463)
+
 ## [1.58.0](https://github.com/bradreimer/immich-dog-tagger/compare/v1.57.0...v1.58.0) (2026-12-23)
 
 
