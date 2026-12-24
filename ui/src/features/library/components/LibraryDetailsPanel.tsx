@@ -1,14 +1,14 @@
 import { IconSquareCheck } from "@tabler/icons-react";
 
 import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ImmichPhotoLink } from "@/features/review/components/ImmichPhotoLink";
 import { PhotoLookupLink } from "@/features/review/components/PhotoLookupLink";
 import { formatDate } from "@/lib/utils";
 import type { Dog } from "@/types/dogs";
 import type { LibraryEntry } from "@/types/library";
-import { PetButtons } from "./PetButtons";
+import { PetMenu } from "./PetMenu";
+import { QuietAction } from "./QuietAction";
 
 function speciesLabel(species: string): string {
   return species === "cat" ? "Cat" : "Dog";
@@ -75,27 +75,21 @@ export function LibraryDetailsPanel({
           </span>
         </div>
 
-        <div className="space-y-3 border-t border-border pt-3">
-          {!item.not_animal && (
-            <div className="space-y-2">
-              <span className="block font-medium">{applying ? "Applying…" : "Set pet to"}</span>
-              <PetButtons
-                label="Set this photo to"
-                dogs={dogs.filter((dog) => dog.species === item.species)}
-                disabled={applying}
-                current={entry.reviewed ? { identity: item.prediction.identity } : undefined}
-                onChoose={onSetPet}
-              />
-            </div>
-          )}
-
-          <Button size="sm" variant="outline" onClick={onSelectMore} disabled={applying}>
-            <IconSquareCheck className="h-4 w-4" aria-hidden="true" />
-            Select more
-          </Button>
-        </div>
+        {!item.not_animal && (
+          <PetMenu
+            label="Set this photo to"
+            dogs={dogs.filter((dog) => dog.species === item.species)}
+            applying={applying}
+            current={entry.reviewed ? { identity: item.prediction.identity } : undefined}
+            onChoose={onSetPet}
+          />
+        )}
 
         <div className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border pt-3">
+          <QuietAction onClick={onSelectMore} disabled={applying}>
+            <IconSquareCheck className="h-4 w-4" aria-hidden="true" />
+            Select more
+          </QuietAction>
           <ImmichPhotoLink immichUrl={immichUrl} assetId={item.immich_asset_id} />
           <PhotoLookupLink assetId={item.immich_asset_id} />
         </div>

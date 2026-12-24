@@ -30,13 +30,14 @@ step, so that correcting mistakes doesn't take longer than finding them.
   and **Select page** selects every photo shown. **Done** or Escape leaves selection.
 - **Select more** in the side panel of an open photo turns on selection with that photo already
   selected, so a Shift+click selects the range from it.
-- The owner sets the selection to one active pet, or to Unknown, which removes the pet. Each pet is
-  a button that applies right away.
-- The side panel of an open photo has the same buttons, for pets of that photo's species. It leaves
-  them out for photos marked as not a dog or cat. This replaces the "no inline correction" non-goal
+- The owner sets the selection to one active pet, or to Unknown, which removes the pet. The pets
+  are in one dropdown, and choosing one applies right away.
+- The side panel of an open photo has the same dropdown, for pets of that photo's species. It's
+  left out for photos marked as not a dog or cat. This replaces the "no inline correction" non-goal
   in [v1.11](v1.11-library-browse-and-correct.md).
 - On wide screens, the selection controls and the result message are in the side panel, which stays
   in view while the grid scrolls. On narrow screens, they stay at the top of the window.
+- The dropdown is the side panel's only prominent control. Other actions are plain text links.
 - Setting a pet keeps the owner's scroll position.
 - Each change is an ordinary correction, with the same review history, learned example, and
   automatic Reclassify as correcting one photo. Immich changes on the next sync

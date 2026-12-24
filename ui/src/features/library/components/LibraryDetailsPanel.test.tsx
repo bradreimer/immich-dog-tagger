@@ -53,27 +53,37 @@ function renderPanel(
 }
 
 describe("LibraryDetailsPanel", () => {
-  it("offers only pets of the photo's species, and not the one already reviewed", () => {
+  it("offers only pets of the photo's species, and not the one already reviewed", async () => {
     const onSetPet = vi.fn();
     renderPanel({ entry: { ...ENTRY, reviewed: true }, onSetPet });
 
-    expect(screen.getByRole("button", { name: "Hermann" })).toBeDisabled();
-    expect(screen.queryByRole("button", { name: "Mina" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Set this photo to" }));
 
-    fireEvent.click(screen.getByRole("button", { name: "Fibs" }));
+    expect(await screen.findByRole("menuitem", { name: "Hermann" })).toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
+    expect(screen.queryByRole("menuitem", { name: "Mina" })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("menuitem", { name: "Fibs" }));
     expect(onSetPet).toHaveBeenCalledWith(FIBS);
   });
 
-  it("lets the owner confirm an unreviewed prediction", () => {
+  it("lets the owner confirm an unreviewed prediction", async () => {
     renderPanel({ entry: ENTRY });
 
-    expect(screen.getByRole("button", { name: "Hermann" })).toBeEnabled();
+    fireEvent.click(screen.getByRole("button", { name: "Set this photo to" }));
+
+    expect(await screen.findByRole("menuitem", { name: "Hermann" })).not.toHaveAttribute(
+      "aria-disabled",
+      "true",
+    );
   });
 
   it("leaves out the pets for a photo marked as not a dog or cat", () => {
     renderPanel({ entry: { ...ENTRY, item: { ...ENTRY.item, not_animal: true } } });
 
-    expect(screen.queryByRole("group", { name: "Set this photo to" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Set this photo to" })).not.toBeInTheDocument();
   });
 
   it("shows the account name alongside capture date when more than one account is configured", () => {

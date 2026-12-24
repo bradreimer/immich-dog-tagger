@@ -364,9 +364,9 @@ describe("LibraryPage Review bridge", () => {
       return screen.getAllByLabelText("Select Hermann");
     }
 
-    function choosePet(name: string) {
-      const pets = screen.getByRole("group", { name: "Set selected photos to" });
-      fireEvent.click(within(pets).getByRole("button", { name }));
+    async function choosePet(name: string, menu = "Set selected photos to") {
+      fireEvent.click(screen.getByRole("button", { name: menu }));
+      fireEvent.click(await screen.findByRole("menuitem", { name }));
     }
 
     it("tags the selected photos, reports what was skipped, and reloads", async () => {
@@ -384,7 +384,7 @@ describe("LibraryPage Review bridge", () => {
       fireEvent.click(photos[2]);
       fireEvent.click(photos[1]);
       expect(screen.getByText("2 selected")).toBeInTheDocument();
-      choosePet("Mina");
+      await choosePet("Mina");
 
       expect(await screen.findByRole("status")).toHaveTextContent(
         "Set 1 photo to Mina. Skipped 1 photo: 1 a different species.",
@@ -404,7 +404,7 @@ describe("LibraryPage Review bridge", () => {
       await startSelecting();
 
       fireEvent.click(screen.getByRole("button", { name: "Select page" }));
-      choosePet("Unknown (remove pet)");
+      await choosePet("Unknown (remove pet)");
 
       expect(await screen.findByRole("status")).toHaveTextContent("Set 5 photos to Unknown.");
       expect(api.tagPhotos).toHaveBeenCalledWith(null, [1, 2, 3, 4, 5]);
@@ -430,7 +430,7 @@ describe("LibraryPage Review bridge", () => {
       const photos = await startSelecting();
 
       fireEvent.click(photos[0]);
-      choosePet("Hermann");
+      await choosePet("Hermann");
 
       expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't update");
       expect(screen.getByText("1 selected")).toBeInTheDocument();
@@ -462,7 +462,7 @@ describe("LibraryPage Review bridge", () => {
       vi.mocked(api.getLibrary).mockReturnValue(new Promise(() => {}));
       const loads = vi.mocked(api.getLibrary).mock.calls.length;
       const panel = screen.getByRole("complementary", { name: "Photo actions" });
-      fireEvent.click(within(panel).getByRole("button", { name: "Unknown (remove pet)" }));
+      await choosePet("Unknown (remove pet)", "Set this photo to");
 
       expect(await within(panel).findByRole("status")).toHaveTextContent("Set 1 photo to Unknown.");
       expect(api.tagPhotos).toHaveBeenCalledWith(null, [3]);
@@ -501,7 +501,7 @@ describe("LibraryPage Review bridge", () => {
           finishReload = resolve;
         }),
       );
-      choosePet("Mina");
+      await choosePet("Mina");
       await screen.findByRole("status");
 
       fireEvent.click(photos[0]);
@@ -510,7 +510,7 @@ describe("LibraryPage Review bridge", () => {
 
       finishReload({ items: [buildEntry(2), buildEntry(3)], total: 2, limit: 50, offset: 0 });
       expect(await screen.findByText("1 selected")).toBeInTheDocument();
-      choosePet("Mina");
+      await choosePet("Mina");
       await waitFor(() => expect(api.tagPhotos).toHaveBeenLastCalledWith(MINA, [2]));
     });
 
@@ -524,7 +524,7 @@ describe("LibraryPage Review bridge", () => {
       mockLibrary(120);
       render(<LibraryPage onNavigate={vi.fn()} />);
       fireEvent.click((await screen.findAllByLabelText("View details for Hermann"))[0]);
-      fireEvent.click(screen.getByRole("button", { name: "Unknown (remove pet)" }));
+      await choosePet("Unknown (remove pet)", "Set this photo to");
       fireEvent.click(screen.getByRole("button", { name: "Next" }));
       await waitFor(() => expect(lastLibraryQuery().offset).toBe(50));
       const loads = vi.mocked(api.getLibrary).mock.calls.length;

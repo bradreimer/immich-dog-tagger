@@ -1,8 +1,8 @@
 import { IconX } from "@tabler/icons-react";
 
-import { Button } from "@/components/ui/button";
 import type { Dog } from "@/types/dogs";
-import { PetButtons } from "./PetButtons";
+import { PetMenu } from "./PetMenu";
+import { QuietAction } from "./QuietAction";
 
 interface Props {
   selectedCount: number;
@@ -33,48 +33,32 @@ export function LibraryBatchBar({
       aria-label="Selected photos"
       className="space-y-3 rounded-lg border border-border bg-card p-3 text-sm shadow-sm"
     >
-      <div className="flex flex-wrap items-center gap-2">
+      <div className="flex flex-wrap items-center gap-3">
         <span className="mr-auto font-medium" aria-live="polite">
           {selectedCount} selected
         </span>
 
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onSelectAll}
-          disabled={applying || selectedCount === pageCount}
-        >
+        <QuietAction onClick={onSelectAll} disabled={applying || selectedCount === pageCount}>
           Select page
-        </Button>
+        </QuietAction>
 
-        <Button
-          size="sm"
-          variant="outline"
-          onClick={onClear}
-          disabled={applying || selectedCount === 0}
-        >
+        <QuietAction onClick={onClear} disabled={applying || selectedCount === 0}>
           Clear
-        </Button>
-      </div>
+        </QuietAction>
 
-      <div className="space-y-2">
-        <span className="block font-medium">{applying ? "Applying…" : "Set pet to"}</span>
-        <PetButtons
-          label="Set selected photos to"
-          dogs={dogs}
-          disabled={applying || selectedCount === 0}
-          onChoose={onApply}
-        />
-      </div>
-
-      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-        <span className="hidden text-xs text-muted-foreground lg:inline">Shift+click selects a range.</span>
-
-        <Button size="sm" variant="outline" onClick={onDone} disabled={applying}>
+        <QuietAction onClick={onDone} disabled={applying}>
           <IconX className="h-4 w-4" aria-hidden="true" />
           Done
-        </Button>
+        </QuietAction>
       </div>
+
+      <PetMenu
+        label="Set selected photos to"
+        dogs={dogs}
+        applying={applying}
+        disabled={selectedCount === 0}
+        onChoose={onApply}
+      />
     </div>
   );
 }
