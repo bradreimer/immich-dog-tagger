@@ -1,6 +1,6 @@
 [project]
 name = "immich-dog-tagger"
-version = "1.58.0"
+version = "1.59.0"
 description = "AI-assisted dog detection and tagging for Immich"
 readme = "README.md"
 license = "AGPL-3.0-only"
